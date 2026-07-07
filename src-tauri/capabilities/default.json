@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "LFE Mindlink main window: the UI only talks to the sidecar over localhost HTTP, so no shell permissions are exposed to the webview.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

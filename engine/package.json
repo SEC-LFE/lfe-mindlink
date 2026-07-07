@@ -1,0 +1,35 @@
+{
+  "name": "engine",
+  "version": "0.1.0",
+  "description": "LFE Mindlink core: AI adapter, linker, SQLite index, CLI",
+  "type": "module",
+  "main": "src/index.js",
+  "bin": {
+    "mindlink": "src/cli.js"
+  },
+  "scripts": {
+    "dev": "node src/sidecar.js",
+    "cli": "node src/cli.js",
+    "build": "node scripts/package-engine.mjs",
+    "test": "node --test src/**/*.test.js"
+  },
+  "pkg": {
+    "assets": [
+      "db/schema.sql"
+    ]
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.27.0",
+    "@xenova/transformers": "^2.17.2",
+    "better-sqlite3": "^11.3.0",
+    "chokidar": "^3.6.0",
+    "commander": "^12.1.0",
+    "gray-matter": "^4.0.3",
+    "mammoth": "^1.12.0",
+    "pdf-parse": "^2.4.5"
+  },
+  "devDependencies": {
+    "@yao-pkg/pkg": "^6.21.0",
+    "esbuild": "^0.28.1"
+  }
+}

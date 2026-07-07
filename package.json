@@ -1,0 +1,22 @@
+{
+  "name": "lfe-mindlink",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-assisted, self-linking knowledge vault built on Obsidian",
+  "workspaces": [
+    "engine",
+    "interface",
+    "src-tauri"
+  ],
+  "scripts": {
+    "start": "bash start.sh",
+    "engine:dev": "npm --workspace engine run dev",
+    "engine:build": "npm --workspace engine run build",
+    "cli": "npm --workspace engine run cli",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  }
+}

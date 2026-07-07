@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "LFE Mindlink",
+  "version": "0.1.0",
+  "identifier": "com.lfe.mindlink",
+  "build": {
+    "frontendDist": "../interface",
+    "beforeBuildCommand": "npm --workspace engine run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "LFE Mindlink",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 900,
+        "minHeight": 600
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["msi", "nsis", "appimage", "deb"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "externalBin": [
+      "binaries/mindlink-engine"
+    ],
+    "resources": [
+      "binaries/better_sqlite3.node",
+      "binaries/schema.sql"
+    ]
+  }
+}

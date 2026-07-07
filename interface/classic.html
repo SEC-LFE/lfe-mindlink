@@ -1,0 +1,2415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LFE Mindlink</title>
+<style>
+  /* Self-hosted variable fonts (latin subset): this is an offline-first
+     desktop app — no render-blocking @import, no network dependence, and
+     the identity survives with the machine unplugged. */
+  @font-face{
+    font-family: 'Inter';
+    src: url('fonts/inter-latin.woff2') format('woff2');
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face{
+    font-family: 'JetBrains Mono';
+    src: url('fonts/jetbrains-mono-latin.woff2') format('woff2');
+    font-weight: 100 800;
+    font-style: normal;
+    font-display: swap;
+  }
+
+  :root{
+    --bg: #0B0D0E;
+    --panel: #14171A;
+    --panel-raised: #1A1E22;
+    --border: #262B2F;
+    --border-soft: #1E2225;
+    --text: #E7EBEC;
+    --text-dim: #8A9298;
+    --text-faint: #7E8790;
+    --accent: #5FBFB3;
+    --accent-dim: #3A7A72;
+    --accent-glow: rgba(95,191,179,0.14);
+    --warn: #C99A5B;
+  }
+
+  /* Theme system: dark (default, plan Section 8.2) or light, plus accent
+     presets. Chosen per-user in Settings, persisted in localStorage. */
+  body.theme-light{
+    --bg: #EFF1F2;
+    --panel: #F8FAFA;
+    --panel-raised: #FFFFFF;
+    --border: #CDD4D8;
+    --border-soft: #DEE3E6;
+    --text: #1A2225;
+    --text-dim: #47535A;
+    --text-faint: #5F6A74;
+    /* The accent family must be overridden per theme: the dark themes'
+       luminous values sit at ~2:1 on light surfaces. */
+    --accent: #2B7568;
+    --accent-glow: rgba(43,117,104,0.12);
+    --warn: #856234;
+  }
+  body.theme-light .side-tab .badge{ color: #FFFFFF; }
+  /* Deep Field: the evolved expression of the same identity — richer
+     blue-black depth, luminous aurora-teal accent, atmospheric graph.
+     Kept BEFORE the data-accent rules so accent presets still win. */
+  body.theme-deep{
+    --bg: #070A10;
+    --panel: #0C1119;
+    --panel-raised: #131B28;
+    --border: #1E2A3A;
+    --border-soft: #15202E;
+    --text: #E9EFF6;
+    --text-dim: #96A5B8;
+    --text-faint: #7689A2;
+    --accent: #6FE3D2;
+    --accent-dim: #3E9C8E;
+    --accent-glow: rgba(111,227,210,0.15);
+    --warn: #D9A661;
+  }
+  body[data-accent="amber"]{
+    --accent: #C99A5B; --accent-dim: #8F6B3B; --accent-glow: rgba(201,154,91,0.14);
+  }
+  body[data-accent="violet"]{
+    --accent: #A78BFA; --accent-dim: #7359C9; --accent-glow: rgba(167,139,250,0.14);
+  }
+  body[data-accent="blue"]{
+    --accent: #6CA6E8; --accent-dim: #46709E; --accent-glow: rgba(108,166,232,0.14);
+  }
+  /* Light-safe accent presets: same hue families, driven to AA on light
+     surfaces (higher specificity, so they win over the preset block). */
+  body.theme-light[data-accent="amber"]{
+    --accent: #856234; --accent-dim: #8F6B3B; --accent-glow: rgba(133,98,52,0.12);
+  }
+  body.theme-light[data-accent="violet"]{
+    --accent: #5F44BE; --accent-dim: #7359C9; --accent-glow: rgba(95,68,190,0.12);
+  }
+  body.theme-light[data-accent="blue"]{
+    --accent: #2B639F; --accent-dim: #46709E; --accent-glow: rgba(43,99,159,0.12);
+  }
+
+  *{ box-sizing: border-box; }
+  html,body{ height:100%; margin:0; }
+  /* Unstyled-button reset: interactive elements are real <button>s for
+     keyboard access; visual identity stays with the existing classes. */
+  .ub{
+    background: none;
+    border: none;
+    font: inherit;
+    color: inherit;
+    text-align: inherit;
+    padding: 0;
+    margin: 0;
+    cursor: pointer;
+  }
+  body{
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    overflow: hidden;
+  }
+  .mono{ font-family: 'JetBrains Mono', monospace; }
+
+  .app{
+    display: grid;
+    grid-template-columns: 56px 1fr 340px;
+    grid-template-rows: 44px 1fr;
+    height: 100vh;
+  }
+
+  /* Top bar */
+  .topbar{
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--border-soft);
+    background: var(--panel);
+    gap: 14px;
+  }
+  .topbar .brand{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--text);
+    display:flex; align-items:center; gap:8px;
+  }
+  .brand .dot{
+    width:7px; height:7px; border-radius:50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+  }
+  .topbar .path{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--text-faint);
+  }
+  .topbar .path span{ color: var(--text-dim); }
+  .topbar .spacer{ flex:1; }
+  .topbar .hiddenbtn{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.6875rem;
+    color: var(--text-faint);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 3px 10px;
+    margin-right: 14px;
+    cursor:pointer;
+    user-select:none;
+  }
+  .topbar .hiddenbtn:hover{ color: var(--accent); border-color: var(--accent-dim); }
+  .topbar .hiddenbtn.on{ color: var(--accent); border-color: var(--accent-dim); background: var(--accent-glow); }
+  .topbar .sync{
+    font-size: 0.6875rem;
+    font-family:'JetBrains Mono', monospace;
+    color: var(--text-faint);
+    display:flex; align-items:center; gap:6px;
+  }
+  .topbar .sync .pulse{
+    width:6px;height:6px;border-radius:50%;
+    background: var(--accent-dim);
+  }
+  .topbar .sync.offline .pulse{ background: var(--warn); }
+
+  /* Left icon rail */
+  .rail{
+    grid-row: 2;
+    grid-column: 1;
+    background: var(--panel);
+    border-right: 1px solid var(--border-soft);
+    display:flex; flex-direction:column;
+    align-items:center;
+    padding-top: 14px;
+    gap: 4px;
+  }
+  .rail-btn{
+    width:36px; height:36px;
+    display:flex; align-items:center; justify-content:center;
+    border-radius: 8px;
+    color: var(--text-faint);
+    cursor: pointer;
+    font-size: 0.9375rem;
+  }
+  .rail-btn.active{
+    background: var(--accent-glow);
+    color: var(--accent);
+  }
+  .rail-btn:hover:not(.active){ color: var(--text-dim); background: var(--panel-raised); }
+  .rail .sep{ width:24px; height:1px; background:var(--border-soft); margin: 8px 0; }
+
+  /* Graph canvas */
+  .canvas{
+    grid-row: 2;
+    grid-column: 2;
+    position: relative;
+    background:
+      radial-gradient(circle at 30% 20%, rgba(95,191,179,0.05), transparent 45%),
+      var(--bg);
+    overflow: hidden;
+    cursor: grab;
+  }
+  .canvas.panning{ cursor: grabbing; }
+  .canvas-grid{
+    position:absolute; inset:0;
+    background-image:
+      linear-gradient(var(--border-soft) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border-soft) 1px, transparent 1px);
+    background-size: 32px 32px;
+    opacity: 0.4;
+  }
+  .world{
+    position:absolute; inset:0;
+    transform-origin: 0 0;
+  }
+  svg.edges{ position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+  .edge{ stroke: var(--border); stroke-width: 1.2; fill:none; }
+  .edge.hot{ stroke: var(--accent-dim); stroke-width: 1.4; }
+  .edge.pending{ stroke: var(--warn); stroke-dasharray: 4 4; opacity: 0.55; }
+
+  .node{
+    position:absolute;
+    transform: translate(-50%,-50%);
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    padding: 6px 11px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--panel-raised);
+    color: var(--text-dim);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select:none;
+  }
+  .node .br{ color: var(--text-faint); }
+  .node:hover{ border-color: var(--accent-dim); color: var(--text); }
+  .node.center{
+    background: var(--accent-glow);
+    border: 1px solid var(--accent-dim);
+    color: var(--accent);
+    font-weight: 600;
+    padding: 8px 14px;
+    font-size: 0.8125rem;
+  }
+  .node.pending{
+    border: 1px dashed var(--warn);
+    color: var(--warn);
+    background: rgba(201,154,91,0.06);
+  }
+  .node.pending::after{
+    content: "";
+    position:absolute; top:-3px; right:-3px;
+    width:6px;height:6px;border-radius:50%;
+    background: var(--warn);
+  }
+
+  .canvas-footer{
+    position:absolute; left:20px; bottom:16px;
+    display:flex; gap:18px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.6875rem;
+    color: var(--text-faint);
+  }
+  .canvas-footer .k{ color: var(--text-dim); }
+  .zoom-hint{
+    position:absolute; right:20px; bottom:16px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.6875rem;
+    color: var(--text-faint);
+  }
+  /* Slide-over panel for Notes / Search / Settings */
+  .panel{
+    position:absolute; top:16px; left:16px;
+    width: 320px;
+    max-width: calc(100% - 32px); /* never overflow the canvas column */
+    max-height: calc(100% - 90px);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    display:none;
+    flex-direction:column;
+    overflow:hidden;
+    z-index: 5;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.45);
+  }
+  .panel.open{ display:flex; }
+  .panel.wide{ width: 520px; }
+  .panel-head{
+    padding: 10px 12px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.6875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+    border-bottom: 1px solid var(--border-soft);
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  .panel-head .close{ cursor:pointer; color: var(--text-faint); }
+  .panel-head .close:hover{ color: var(--text); }
+  .panel-body{ overflow-y:auto; padding: 8px; }
+  .panel-body input.search{
+    width:100%;
+    background: var(--panel-raised);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    padding: 7px 9px;
+    outline:none;
+    margin-bottom: 8px;
+  }
+  .note-row{
+    padding: 7px 9px;
+    border-radius: 6px;
+    cursor:pointer;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.71875rem;
+    color: var(--text-dim);
+  }
+  .note-row:hover{ background: var(--panel-raised); color: var(--text); }
+  .note-row .tags{ color: var(--text-faint); font-size: 0.65625rem; margin-top: 2px; }
+  .note-row .snippet{
+    color: var(--text-faint);
+    font-size: 0.65625rem;
+    margin-top: 3px;
+    line-height: 1.5;
+    white-space: normal;
+    word-break: break-word;
+  }
+  .note-row .snippet .ln{ color: var(--accent-dim); margin-right: 5px; }
+  .note-row .hit{
+    color: var(--accent);
+    font-style: normal;
+    background: var(--accent-glow);
+    border-radius: 2px;
+  }
+  .note-row.none{ cursor:default; color: var(--text-faint); }
+  .tag-bar{
+    display:flex; flex-wrap:wrap; gap:5px;
+    padding: 2px 9px 8px;
+    font-family:'JetBrains Mono', monospace;
+  }
+  .tag-bar .tag-chip{
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 1px 8px;
+    font-size: 0.65625rem;
+    color: var(--text-faint);
+    cursor:pointer;
+  }
+  .tag-bar .tag-chip:hover{ color: var(--accent); border-color: var(--accent-dim); }
+  .tag-bar .tag-chip.active{
+    color: var(--accent);
+    border-color: var(--accent-dim);
+    background: var(--accent-glow);
+  }
+  .tag-bar .tag-chip .n{ color: var(--text-faint); margin-left: 4px; }
+  .kv{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.71875rem;
+    color: var(--text-dim);
+    padding: 6px 9px;
+    word-break: break-all;
+  }
+  .kv b{
+    color: var(--text-faint);
+    font-weight: 400;
+    display:block;
+    font-size: 0.625rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 2px;
+  }
+  .panel-body button.action{
+    margin: 8px 9px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.6875rem;
+    border-radius: 5px;
+    border: 1px solid var(--accent-dim);
+    background: transparent;
+    color: var(--accent);
+    padding: 6px 12px;
+    cursor:pointer;
+  }
+  .panel-body button.action:hover{ background: var(--accent-glow); }
+  .panel-head .headbtn{
+    cursor:pointer;
+    color: var(--text-faint);
+    margin-right: 12px;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .panel-head .headbtn:hover{ color: var(--accent); }
+  .panel-head .title-path{
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    text-transform:none; letter-spacing:0;
+  }
+
+  /* Note reader */
+  .md{ padding: 4px 6px 10px; }
+  .md .meta{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.65625rem;
+    color: var(--text-faint);
+    margin-bottom: 10px;
+    display:flex; flex-wrap:wrap; gap:6px;
+  }
+  .md .meta .chip{
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 1px 8px;
+    color: var(--accent-dim);
+  }
+  .md .meta .chip.group{ color: var(--text-dim); border-style: solid; }
+  .md .meta .chip.group.g-private, .md .meta .chip.group.g-hidden{
+    color: var(--warn, #C99A5B);
+    border-color: color-mix(in srgb, var(--warn, #C99A5B) 45%, transparent);
+  }
+  .md .meta .chip .x{ margin-left: 5px; cursor:pointer; color: var(--text-faint); }
+  .md .meta .chip .x:hover{ color: var(--accent); }
+  .md .meta .chip.add{ cursor:pointer; border-style: dashed; color: var(--text-faint); }
+  .md .meta .chip.add:hover{ color: var(--accent); border-color: var(--accent-dim); }
+  .md .meta .tag-editor{ position:relative; }
+  .md .meta .tag-editor input{
+    background: var(--panel-raised);
+    border: 1px solid var(--accent-dim);
+    border-radius: 9px;
+    color: var(--text);
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.65625rem;
+    padding: 1px 8px;
+    width: 140px;
+    outline:none;
+  }
+  .md .meta .tag-suggest{
+    position:absolute; top: calc(100% + 4px); left: 0; z-index: 5;
+    background: var(--panel-raised);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    min-width: 150px;
+    max-height: 180px;
+    overflow-y: auto;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  .md .meta .tag-suggest:empty{ display:none; }
+  .md .meta .tag-suggest .opt{
+    padding: 4px 9px;
+    cursor:pointer;
+    color: var(--text-dim);
+    white-space:nowrap;
+  }
+  .md .meta .tag-suggest .opt:hover,
+  .md .meta .tag-suggest .opt.sel{ background: var(--accent-glow); color: var(--accent); }
+  .md .meta .tag-suggest .opt.new{ color: var(--accent-dim); }
+  .md h1, .md h2, .md h3{
+    font-family:'JetBrains Mono', monospace;
+    color: var(--text);
+    margin: 14px 0 6px;
+  }
+  .md h1{ font-size: 0.9375rem; }
+  .md h2{ font-size: 0.8125rem; color: var(--accent); }
+  .md h3{ font-size: 0.75rem; }
+  .md p{
+    font-size: 0.78125rem;
+    color: var(--text-dim);
+    line-height: 1.65;
+    margin: 6px 0;
+  }
+  .md ul{ margin: 6px 0; padding-left: 20px; }
+  .md li{
+    font-size: 0.78125rem;
+    color: var(--text-dim);
+    line-height: 1.6;
+  }
+  .md code, .md pre{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.71875rem;
+    background: var(--panel-raised);
+    border-radius: 4px;
+  }
+  .md code{ padding: 1px 5px; }
+  .md pre{ padding: 8px 10px; overflow-x:auto; border:1px solid var(--border-soft); }
+  .md .wl{
+    color: var(--accent);
+    cursor: pointer;
+    border-bottom: 1px dashed var(--accent-dim);
+  }
+  .md .wl.dead{ color: var(--text-faint); border-bottom-color: var(--border); cursor:default; }
+
+  /* Settings panel form controls */
+  .settings-group{
+    padding: 8px 9px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .settings-group:last-child{ border-bottom: none; }
+  .settings-group .sg-label{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.625rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-faint);
+    margin-bottom: 6px;
+  }
+  .settings-group select,
+  .settings-group input[type=text]{
+    width: 100%;
+    background: var(--panel-raised);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.71875rem;
+    padding: 6px 8px;
+    outline: none;
+    margin-bottom: 6px;
+  }
+  .settings-group select:focus,
+  .settings-group input[type=text]:focus{ border-color: var(--accent-dim); }
+  .settings-group textarea.groups-raw{
+    width: 100%;
+    height: 190px;
+    resize: vertical;
+    background: var(--panel-raised);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.6875rem;
+    line-height: 1.55;
+    padding: 7px 9px;
+    outline: none;
+    margin-bottom: 6px;
+    white-space: pre;
+  }
+  .settings-group textarea.groups-raw:focus{ border-color: var(--accent-dim); }
+  .settings-group .sg-violations{ margin-top: 10px; }
+  .settings-group .violation-row{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.65625rem;
+    color: var(--text-dim);
+    padding: 4px 6px;
+    border-radius: 5px;
+    cursor:pointer;
+    word-break: break-all;
+    line-height: 1.5;
+  }
+  .settings-group .violation-row:hover{ background: var(--panel-raised); color: var(--text); }
+  .settings-group .violation-row .vg{ color: var(--warn, #C99A5B); }
+  .settings-group button{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.6875rem;
+    border-radius: 5px;
+    border: 1px solid var(--accent-dim);
+    background: transparent;
+    color: var(--accent);
+    padding: 6px 12px;
+    cursor: pointer;
+  }
+  .settings-group button:hover{ background: var(--accent-glow); }
+  .settings-group .sg-note{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.625rem;
+    color: var(--text-faint);
+    margin-top: 5px;
+    line-height: 1.5;
+  }
+  .settings-group .root-tag{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.65625rem;
+    color: var(--text-dim);
+    margin: 8px 0 4px;
+  }
+  .settings-group .root-tag:first-of-type{ margin-top: 0; }
+  .settings-group .root-tag .on{ color: var(--accent); }
+  .settings-group button:disabled{ opacity: 0.55; cursor: default; }
+  .theme-row{ display:flex; align-items:center; gap:8px; margin-bottom: 6px; }
+  .theme-row .mode{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.6875rem;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 5px 10px;
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+  .theme-row .mode.active{ border-color: var(--accent-dim); color: var(--accent); background: var(--accent-glow); }
+  .swatch{
+    width: 20px; height: 20px; border-radius: 50%;
+    cursor: pointer;
+    border: 2px solid transparent;
+  }
+  .swatch.active{ border-color: var(--text); }
+
+  /* Raw file editor inside the reader panel */
+  .panel-body textarea.raw{
+    width:100%;
+    min-height: 340px;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.71875rem;
+    line-height: 1.55;
+    padding: 10px;
+    resize: vertical;
+    outline: none;
+  }
+  .panel-body textarea.raw:focus{ border-color: var(--accent-dim); }
+  .editor-actions{ display:flex; gap:8px; padding: 8px 2px 4px; }
+  .editor-actions button{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.6875rem;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+    padding: 6px 12px;
+    cursor:pointer;
+  }
+  .editor-actions button.save{ border-color: var(--accent-dim); color: var(--accent); }
+  .editor-actions button.save:hover{ background: var(--accent-glow); }
+  .editor-actions button:hover{ color: var(--text); }
+  .link-hint{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.6875rem;
+    color: var(--text-faint);
+    padding: 4px 9px 8px;
+  }
+
+  .canvas-empty{
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--text-faint);
+  }
+
+  /* Right rail: chat + approvals */
+  .side{
+    grid-row: 2;
+    grid-column: 3;
+    background: var(--panel);
+    border-left: 1px solid var(--border-soft);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .side-tabs{
+    display:flex;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .side-tab{
+    flex:1;
+    text-align:center;
+    padding: 11px 0;
+    font-size: 0.75rem;
+    font-family:'JetBrains Mono', monospace;
+    color: var(--text-faint);
+    cursor:pointer;
+    border-bottom: 2px solid transparent;
+  }
+  .side-tab.active{
+    color: var(--text);
+    border-bottom: 2px solid var(--accent);
+  }
+  .side-tab .badge{
+    display:inline-block;
+    margin-left: 6px;
+    background: var(--warn);
+    color: #1A1508;
+    font-size: 0.625rem;
+    font-weight:700;
+    border-radius: 9px;
+    padding: 0 5px;
+  }
+  .side-tab .badge:empty{ display:none; }
+
+  .chat-scroll{
+    flex:1;
+    overflow-y: auto;
+    padding: 16px 14px;
+    display:flex; flex-direction:column; gap:14px;
+  }
+  .msg{ font-size: 0.8125rem; line-height:1.5; }
+  .msg .who{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.625rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-faint);
+    margin-bottom: 4px;
+  }
+  .msg.user .who{ color: var(--accent); }
+  .msg .body{ color: var(--text-dim); white-space: pre-wrap; }
+  .msg.user .body{ color: var(--text); }
+  .msg .body.err{ color: var(--warn); }
+
+  .filecard{
+    margin-top: 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-raised);
+    padding: 10px 12px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.71875rem;
+  }
+  .filecard .fname{ color: var(--accent); margin-bottom:6px; word-break: break-all; }
+  .filecard .fmeta{ color: var(--text-faint); line-height: 1.6; }
+  .filecard .fstate{ color: var(--text-faint); margin-top: 8px; }
+  .filecard .fstate.ok{ color: var(--accent); }
+  .filecard .actions{
+    margin-top:10px; display:flex; gap:8px;
+  }
+  .filecard button{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.6875rem;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+    padding: 5px 10px;
+    cursor:pointer;
+  }
+  .filecard button.approve{
+    border-color: var(--accent-dim);
+    color: var(--accent);
+  }
+  .filecard button.approve:hover{ background: var(--accent-glow); }
+  .filecard button:hover{ color: var(--text); }
+  .filecard .fpreview{
+    margin-top: 10px;
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    background: var(--bg);
+    padding: 4px 10px 8px;
+    max-height: 320px;
+    overflow-y: auto;
+  }
+  /* Consent card: a private/hidden note is about to be sent to the AI.
+     An amber verdict moment — decided per call, never remembered. */
+  .filecard.consent{ border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+  .filecard.consent .fname{ color: var(--warn); }
+  .filecard button.send-once{
+    border-color: color-mix(in srgb, var(--warn) 60%, transparent);
+    color: var(--warn);
+  }
+  .filecard button.send-once:hover{ background: color-mix(in srgb, var(--warn) 12%, transparent); }
+
+  .filecard textarea{
+    width:100%;
+    margin-top:10px;
+    min-height: 180px;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.71875rem;
+    padding: 8px;
+    resize: vertical;
+  }
+
+  .approvals-scroll{
+    flex:1;
+    overflow-y: auto;
+    padding: 16px 14px;
+    display:none;
+    flex-direction:column; gap:12px;
+  }
+  .approvals-toolbar{
+    padding: 0 0 12px;
+    border-bottom: 1px solid var(--border-soft);
+    display:flex; flex-direction:column; gap:8px;
+  }
+  .approvals-toolbar .ingest-row{ display:flex; gap:6px; }
+  .approvals-toolbar input[type=text]{
+    flex:1;
+    background: var(--panel-raised);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.71875rem;
+    padding: 6px 8px;
+    outline:none;
+  }
+  .approvals-toolbar button{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.6875rem;
+    border-radius: 5px;
+    border: 1px solid var(--accent-dim);
+    background: transparent;
+    color: var(--accent);
+    padding: 6px 10px;
+    cursor:pointer;
+    white-space:nowrap;
+  }
+  .approvals-toolbar button:hover{ background: var(--accent-glow); }
+  .approvals-toolbar button:disabled{ opacity:0.5; cursor:default; }
+  .approvals-toolbar .batch-row{
+    display:flex; align-items:center; gap:10px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.6875rem;
+    color: var(--text-dim);
+  }
+  .approvals-toolbar .batch-row label{ display:flex; align-items:center; gap:5px; cursor:pointer; }
+  .filecard .fsel{ margin-right: 6px; vertical-align: middle; }
+  .approvals-empty{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--text-faint);
+    text-align:center;
+    padding-top: 30px;
+  }
+
+  .chat-input{
+    border-top: 1px solid var(--border-soft);
+    padding: 12px;
+  }
+  .chat-input .box{
+    display:flex; align-items:center;
+    background: var(--panel-raised);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 10px;
+    gap: 8px;
+  }
+  .chat-input input{
+    flex:1;
+    background:none; border:none; outline:none;
+    color: var(--text);
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.78125rem;
+  }
+  .chat-input input::placeholder{ color: var(--text-faint); }
+  .chat-input .send{
+    color: var(--accent);
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    cursor:pointer;
+  }
+  .chat-input .hint{
+    margin-top:7px;
+    font-size:0.65625rem;
+    color: var(--text-faint);
+    font-family:'JetBrains Mono', monospace;
+  }
+
+  /* ---- Deep Field atmosphere (theme-scoped; tokens set in body.theme-deep
+     above). The graph becomes the hero: glow is state, never wallpaper. */
+  body.theme-deep .canvas{
+    background:
+      radial-gradient(ellipse 90% 60% at 25% 0%, rgba(111,227,210,0.07), transparent 55%),
+      radial-gradient(ellipse 70% 50% at 85% 100%, rgba(76,111,175,0.06), transparent 60%),
+      var(--bg);
+  }
+  body.theme-deep .canvas-grid{ opacity: 0.22; }
+  body.theme-deep .node{ border-radius: 8px; }
+  body.theme-deep .node:hover{ box-shadow: 0 0 14px var(--accent-glow); }
+  body.theme-deep .node.center{
+    box-shadow: 0 0 18px var(--accent-glow), 0 0 2px var(--accent-dim);
+  }
+  body.theme-deep .edge.hot{ stroke: var(--accent); opacity: 0.7; }
+  body.theme-deep .panel{
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--panel) 84%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 12px 40px rgba(2,6,12,0.6);
+  }
+  body.theme-deep .chat-input .box{ border-radius: 10px; }
+  body.theme-deep .brand .dot{ box-shadow: 0 0 10px var(--accent), 0 0 22px var(--accent-glow); }
+  body.theme-deep .sync .pulse{ animation: vm-breathe 3.2s ease-in-out infinite; }
+  body.theme-deep .sync.offline .pulse{ animation: none; }
+  @keyframes vm-breathe{
+    0%, 100% { box-shadow: 0 0 0 0 var(--accent-glow); }
+    50%      { box-shadow: 0 0 8px 2px var(--accent-glow); }
+  }
+  @media (prefers-reduced-motion: reduce){
+    body.theme-deep .sync .pulse{ animation: none; }
+  }
+
+  /* Keyboard focus: one visible treatment for every focusable element.
+     Last in the sheet (and !important) so it beats the scattered
+     `outline: none` on inputs — those only suppressed the mouse ring. */
+  *:focus-visible{
+    outline: 1px solid var(--accent) !important;
+    outline-offset: 2px;
+  }
+
+  /* The Tauri window floor is 900×600; this breakpoint only matters for
+     browser-dev windows squeezed below that. */
+  @media (max-width: 860px){
+    .app{ grid-template-columns: 56px 1fr 300px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="dot"></span>LFE MINDLINK</div>
+    <div class="path" id="topPath">~/vault/</div>
+    <div class="spacer"></div>
+    <button class="ub hiddenbtn" id="hiddenToggle" style="display:none;" aria-pressed="false" title="Hidden-group notes (session-only; resets on relaunch)"></button>
+    <div class="sync" id="syncIndicator" aria-live="polite"><span class="pulse"></span><span id="syncText">connecting…</span></div>
+  </header>
+
+  <nav class="rail" aria-label="Views">
+    <button class="ub rail-btn active" id="railGraph" title="Graph" aria-label="Graph">◈</button>
+    <button class="ub rail-btn" id="railNotes" title="Notes" aria-label="Notes">▤</button>
+    <button class="ub rail-btn" id="railSearch" title="Search" aria-label="Search">⌕</button>
+    <div class="sep"></div>
+    <button class="ub rail-btn" id="railApprovals" title="Approvals" aria-label="Approvals">◔</button>
+    <button class="ub rail-btn" id="railSettings" title="Settings" aria-label="Settings">⚙</button>
+  </nav>
+
+  <main class="canvas" id="canvas">
+    <div class="canvas-grid"></div>
+    <div class="world" id="world">
+      <svg class="edges" id="edges"></svg>
+    </div>
+    <div class="panel" id="panel" role="region" aria-labelledby="panelTitle">
+      <div class="panel-head">
+        <span class="title-path" id="panelTitle"></span>
+        <span style="display:flex; align-items:center; flex-shrink:0;">
+          <button class="ub headbtn" id="panelRaw" style="display:none;">✎ edit file</button>
+          <button class="ub headbtn" id="panelLink" style="display:none;">⛓ link</button>
+          <button class="ub headbtn" id="panelAutolink" style="display:none;">⚡ auto-link</button>
+          <button class="ub headbtn" id="panelEdit" style="display:none;">✦ ai edit</button>
+          <button class="ub close" id="panelClose" aria-label="Close panel">✕</button>
+        </span>
+      </div>
+      <div class="panel-body" id="panelBody"></div>
+    </div>
+
+    <div class="canvas-footer">
+      <div><span class="k" id="statNotes">0</span> notes</div>
+      <div><span class="k" id="statLinks">0</span> links</div>
+      <div><span class="k" id="statPending">0</span> pending approval</div>
+    </div>
+    <div class="zoom-hint">scroll to zoom · drag to pan · arrows browse notes</div>
+  </main>
+
+  <aside class="side">
+    <div class="side-tabs" role="tablist" aria-label="Chat and approvals">
+      <button class="ub side-tab active" id="tabChat" role="tab" aria-selected="true" aria-controls="chatScroll">CHAT</button>
+      <button class="ub side-tab" id="tabApprovals" role="tab" aria-selected="false" aria-controls="approvalsScroll">APPROVALS<span class="badge" id="approvalsBadge"></span></button>
+    </div>
+
+    <div class="chat-scroll" id="chatScroll" role="log" aria-live="polite" aria-label="Chat">
+      <div class="msg assistant">
+        <div class="who">LFE Mindlink</div>
+        <div class="body">Describe what to add, edit, or link. New files queue for your approval; small edits to existing notes apply immediately.</div>
+      </div>
+    </div>
+
+    <div class="approvals-scroll" id="approvalsScroll" role="tabpanel" aria-label="Approvals"></div>
+
+    <div class="chat-input">
+      <div class="box">
+        <span aria-hidden="true" style="color:var(--text-faint); font-family:'JetBrains Mono',monospace; font-size:0.75rem;">›</span>
+        <input type="text" id="chatInput" aria-label="Describe what to add, edit, or link" placeholder="Describe what to add, edit, or link…">
+        <button class="ub send" id="chatSend" aria-label="Send">↵</button>
+      </div>
+      <div class="hint">small edits apply instantly · new files wait for approval</div>
+    </div>
+  </aside>
+</div>
+
+<script>
+// When served over plain HTTP the engine is whatever origin served us (any
+// port). Inside the Tauri webview (tauri://localhost, http://tauri.localhost)
+// or when opened as a file, fall back to the sidecar's default address.
+const servedByEngine =
+  location.protocol.startsWith("http") && !location.hostname.endsWith("tauri.localhost");
+const API = servedByEngine ? "" : "http://127.0.0.1:7440";
+
+const $ = (id) => document.getElementById(id);
+
+// HTML-escape for any vault-derived string (paths, tags, settings values)
+// interpolated into innerHTML — file names arrive via ingestion and can
+// contain anything. Escapes quotes too, so it's safe in attribute position.
+const escHtml = (s) => String(s).replace(/[&<>"']/g,
+  (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/** Wire click + keyboard activation. Non-<button> elements get role=button,
+ *  a tab stop, and Enter/Space handling so every control is keyboard-usable. */
+function act(el, fn) {
+  el.addEventListener("click", fn);
+  if (el.tagName !== "BUTTON") {
+    el.tabIndex = 0;
+    if (!el.getAttribute("role")) el.setAttribute("role", "button");
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(e); }
+    });
+  }
+}
+
+// ------------------------------------------------------------- theme
+// Interface-only preference (dark default per plan Section 8.2), stored in
+// localStorage — not an engine setting, since it's per-screen not per-vault.
+const ACCENTS = { teal: "#5FBFB3", amber: "#C99A5B", violet: "#A78BFA", blue: "#6CA6E8" };
+const theme = {
+  get mode() { return localStorage.getItem("vm-theme") ?? "dark"; },
+  set mode(v) { localStorage.setItem("vm-theme", v); theme.apply(); },
+  get accent() { return localStorage.getItem("vm-accent") ?? "teal"; },
+  set accent(v) { localStorage.setItem("vm-accent", v); theme.apply(); },
+  apply() {
+    document.body.classList.toggle("theme-light", theme.mode === "light");
+    document.body.classList.toggle("theme-deep", theme.mode === "deep");
+    if (theme.accent === "teal") delete document.body.dataset.accent;
+    else document.body.dataset.accent = theme.accent;
+  },
+};
+theme.apply();
+const state = { graph: null, approvals: [], selected: null, positions: new Map(), offlineNotified: false, selectedApprovals: new Set() };
+
+async function api(path, opts) {
+  const res = await fetch(API + path, opts);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+// ------------------------------------------------------------- data loading
+
+// Hidden-group reveal is DELIBERATELY session-only (plain variable, not
+// localStorage): every launch starts with hidden notes hidden again.
+let showHidden = false;
+
+function hiddenGroupSet(graph) {
+  return new Set(
+    Object.entries(graph?.groups?.groups ?? {})
+      .filter(([, traits]) => traits.includes("hidden"))
+      .map(([name]) => name)
+  );
+}
+
+/** May a note in group `src` contain a link to one in `dst`? (mirrors engine) */
+function canLinkGroups(src, dst) {
+  if (src === dst) return true;
+  const rule = state.rawGraph?.groups?.rules?.[src];
+  if (rule) return rule.includes("*") || rule.includes(dst);
+  return dst === "public";
+}
+
+function groupOfNote(relPath) {
+  return (state.rawGraph?.notes ?? []).find((n) => n.path === relPath)?.group ?? "public";
+}
+
+/** state.graph = state.rawGraph minus hidden-group notes (unless revealed). */
+function applyHiddenFilter() {
+  const raw = state.rawGraph;
+  if (!raw) return;
+  const hidden = hiddenGroupSet(raw);
+  const hiddenCount = raw.notes.filter((n) => hidden.has(n.group)).length;
+  if (showHidden || !hiddenCount) {
+    state.graph = raw;
+  } else {
+    const visible = new Set(raw.notes.filter((n) => !hidden.has(n.group)).map((n) => n.path));
+    state.graph = {
+      ...raw,
+      notes: raw.notes.filter((n) => visible.has(n.path)),
+      links: raw.links.filter((l) => visible.has(l.source) && visible.has(l.target)),
+      counts: { ...raw.counts, notes: visible.size },
+    };
+  }
+  const btn = $("hiddenToggle");
+  btn.style.display = hiddenCount ? "" : "none";
+  btn.classList.toggle("on", showHidden);
+  btn.setAttribute("aria-pressed", String(showHidden));
+  btn.textContent = showHidden ? `◉ ${hiddenCount} hidden shown` : `◎ ${hiddenCount} hidden`;
+}
+
+$("hiddenToggle").addEventListener("click", () => {
+  showHidden = !showHidden;
+  applyHiddenFilter();
+  renderGraph();
+  if (panelMode && panelMode !== "note") renderPanel();
+});
+
+let lastRefreshSig = "";
+async function refresh() {
+  try {
+    const [graph, approvals] = await Promise.all([api("/api/graph"), api("/api/approvals")]);
+    // Skip the re-render when nothing changed: the 15s poll must not redo
+    // an O(n²) layout, rebuild the DOM under the cursor, or wipe what the
+    // user is typing in the ingest field.
+    const sig = JSON.stringify(graph) + "\n" + JSON.stringify(approvals) + "\n" + showHidden;
+    $("syncIndicator").classList.remove("offline");
+    $("syncText").textContent = `${graph.counts.notes} notes · synced`;
+    state.offlineNotified = false;
+    if (sig === lastRefreshSig) return;
+    lastRefreshSig = sig;
+    state.rawGraph = graph;
+    applyHiddenFilter();
+    state.approvals = approvals;
+    renderGraph();
+    renderApprovals();
+    if (panelMode === "notes") renderPanel();
+  } catch (err) {
+    $("syncIndicator").classList.add("offline");
+    $("syncText").textContent = "engine offline";
+    if (!state.offlineNotified) {
+      state.offlineNotified = true;
+      addMsg("assistant",
+        `Can't reach the engine at ${API || location.origin}. Start it with ./start.sh (or: node engine/src/cli.js serve <vault>), then this page will reconnect on its own.`, true);
+    }
+  }
+}
+
+// ------------------------------------------------------------- graph layout
+// Small hand-rolled force layout: enough for a personal vault, no libraries.
+
+function layout(nodes, edges) {
+  const W = $("canvas").clientWidth || 900, H = $("canvas").clientHeight || 600;
+  const idx = new Map(nodes.map((n, i) => [n.id, i]));
+  const pos = nodes.map((n, i) => {
+    const prev = state.positions.get(n.id);
+    const angle = (i / nodes.length) * Math.PI * 2;
+    return prev ? { ...prev } : { x: W / 2 + Math.cos(angle) * 180, y: H / 2 + Math.sin(angle) * 140 };
+  });
+  const K = 130;
+  // Full anneal only when new nodes appear; a settled graph just needs a
+  // short relaxation pass (positions persist in state.positions).
+  const settled = nodes.every((n) => state.positions.has(n.id));
+  const ITERS = settled ? 40 : 250;
+  for (let iter = 0; iter < ITERS; iter++) {
+    const f = pos.map(() => ({ x: 0, y: 0 }));
+    for (let i = 0; i < pos.length; i++) {
+      for (let j = i + 1; j < pos.length; j++) {
+        let dx = pos[i].x - pos[j].x, dy = pos[i].y - pos[j].y;
+        let d = Math.hypot(dx, dy) || 1;
+        const rep = (K * K) / d / d * 1.6;
+        f[i].x += dx / d * rep; f[i].y += dy / d * rep;
+        f[j].x -= dx / d * rep; f[j].y -= dy / d * rep;
+      }
+    }
+    for (const e of edges) {
+      const a = idx.get(e.a), b = idx.get(e.b);
+      if (a === undefined || b === undefined) continue;
+      let dx = pos[b].x - pos[a].x, dy = pos[b].y - pos[a].y;
+      let d = Math.hypot(dx, dy) || 1;
+      const att = (d - K) * 0.02;
+      f[a].x += dx / d * att * K * 0.08; f[a].y += dy / d * att * K * 0.08;
+      f[b].x -= dx / d * att * K * 0.08; f[b].y -= dy / d * att * K * 0.08;
+    }
+    const cool = 1 - iter / ITERS;
+    for (let i = 0; i < pos.length; i++) {
+      f[i].x += (W / 2 - pos[i].x) * 0.004;
+      f[i].y += (H / 2 - pos[i].y) * 0.004;
+      pos[i].x += Math.max(-8, Math.min(8, f[i].x)) * cool;
+      pos[i].y += Math.max(-8, Math.min(8, f[i].y)) * cool;
+    }
+  }
+  nodes.forEach((n, i) => state.positions.set(n.id, pos[i]));
+  return pos;
+}
+
+function renderGraph() {
+  const g = state.graph;
+  const world = $("world");
+  world.querySelectorAll(".node").forEach((n) => n.remove());
+  const svg = $("edges");
+  svg.innerHTML = "";
+  document.querySelector(".canvas-empty")?.remove();
+
+  const nodes = g.notes.map((n) => ({ id: n.path, label: n.path.split("/").pop().replace(/\.md$/, ""), pending: false, note: n }));
+  for (const p of state.approvals) {
+    nodes.push({ id: "pending:" + p.id, label: p.proposed_path.split("/").pop().replace(/\.md$/, ""), pending: true, queue: p });
+  }
+  const edges = g.links.map((l) => ({ a: l.source, b: l.target, pending: false }));
+  for (const p of state.approvals) {
+    for (const target of p.proposed_links) edges.push({ a: "pending:" + p.id, b: target, pending: true });
+  }
+
+  $("statNotes").textContent = g.counts.notes;
+  $("statLinks").textContent = g.counts.links;
+  $("statPending").textContent = state.approvals.length;
+  $("approvalsBadge").textContent = state.approvals.length || "";
+
+  if (!nodes.length) {
+    const empty = document.createElement("div");
+    empty.className = "canvas-empty";
+    empty.textContent = "vault is empty — describe a first note in the chat";
+    $("canvas").appendChild(empty);
+    return;
+  }
+
+  const pos = layout(nodes, edges);
+  const posOf = new Map(nodes.map((n, i) => [n.id, pos[i]]));
+
+  // Highest-degree active note reads as the graph's center.
+  const degree = new Map();
+  for (const e of edges) {
+    degree.set(e.a, (degree.get(e.a) || 0) + 1);
+    degree.set(e.b, (degree.get(e.b) || 0) + 1);
+  }
+  const centerId = state.selected ??
+    nodes.filter((n) => !n.pending).sort((a, b) => (degree.get(b.id) || 0) - (degree.get(a.id) || 0))[0]?.id;
+
+  for (const e of edges) {
+    const a = posOf.get(e.a), b = posOf.get(e.b);
+    if (!a || !b) continue;
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", `M ${a.x} ${a.y} L ${b.x} ${b.y}`);
+    path.setAttribute("class", "edge" + (e.pending ? " pending" : (e.a === centerId || e.b === centerId) ? " hot" : ""));
+    svg.appendChild(path);
+  }
+
+  nodes.forEach((n, i) => {
+    const el = document.createElement("div");
+    el.className = "node" + (n.pending ? " pending" : n.id === centerId ? " center" : "");
+    el.style.left = pos[i].x + "px";
+    el.style.top = pos[i].y + "px";
+    el.innerHTML = n.id === centerId && !n.pending
+      ? `${escHtml(n.label)}<span class="br">.md</span>` : escHtml(n.label);
+    el.title = n.pending ? `pending approval: ${n.queue.proposed_path}` : n.id;
+    act(el, (ev) => {
+      ev.stopPropagation();
+      if (n.pending) { switchTab("approvals"); return; }
+      openNote(n.id);
+    });
+    world.appendChild(el);
+  });
+
+  // Roving tabindex: the graph is ONE tab stop (the center node); arrow keys
+  // move between nodes spatially — otherwise every node is its own stop and
+  // tabbing across a big vault takes forever.
+  const nodeEls = [...world.querySelectorAll(".node")];
+  nodeEls.forEach((el) => (el.tabIndex = -1));
+  (world.querySelector(".node.center") ?? nodeEls[0])?.setAttribute("tabindex", "0");
+}
+
+// Spatial keyboard navigation between graph nodes (delegated; #world is
+// static). Picks the nearest node in the pressed direction.
+$("world").addEventListener("keydown", (e) => {
+  const DIRS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  const d = DIRS[e.key];
+  const cur = e.target.closest?.(".node");
+  if (!d || !cur) return;
+  e.preventDefault();
+  const px = parseFloat(cur.style.left), py = parseFloat(cur.style.top);
+  let best = null, bestScore = Infinity;
+  for (const n of $("world").querySelectorAll(".node")) {
+    if (n === cur) continue;
+    const dx = parseFloat(n.style.left) - px, dy = parseFloat(n.style.top) - py;
+    const forward = dx * d[0] + dy * d[1];
+    if (forward <= 0) continue;
+    const off = Math.abs(dx * d[1]) + Math.abs(dy * d[0]);
+    const score = forward + off * 2;
+    if (score < bestScore) { bestScore = score; best = n; }
+  }
+  if (best) { cur.tabIndex = -1; best.tabIndex = 0; best.focus(); }
+});
+
+// ------------------------------------------------------------- pan & zoom
+
+const view = { x: 0, y: 0, scale: 1 };
+function applyView() {
+  $("world").style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+}
+{
+  const canvas = $("canvas");
+  let dragging = null;
+  canvas.addEventListener("mousedown", (e) => {
+    if (e.target.closest(".node")) return;
+    dragging = { x: e.clientX - view.x, y: e.clientY - view.y };
+    canvas.classList.add("panning");
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    view.x = e.clientX - dragging.x;
+    view.y = e.clientY - dragging.y;
+    applyView();
+  });
+  window.addEventListener("mouseup", () => { dragging = null; canvas.classList.remove("panning"); });
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.1 : 0.9;
+    const next = Math.max(0.3, Math.min(3, view.scale * factor));
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    view.x = mx - (mx - view.x) * (next / view.scale);
+    view.y = my - (my - view.y) * (next / view.scale);
+    view.scale = next;
+    applyView();
+  }, { passive: false });
+}
+
+// ------------------------------------------------------------- approvals UI
+
+function fileCard(item, { inChat = false } = {}) {
+  const card = document.createElement("div");
+  card.className = "filecard";
+  const links = item.proposed_links.map((p) => `links → ${escHtml(p)}`).join("<br>");
+  const checkbox = inChat ? "" : `<input type="checkbox" class="fsel" aria-label="select ${escHtml(item.proposed_path)}" ${state.selectedApprovals.has(item.id) ? "checked" : ""}>`;
+  card.innerHTML = `
+    <div class="fname">${checkbox}${escHtml(item.proposed_path)}</div>
+    <div class="fmeta">
+      tags: ${item.proposed_tags.map((t) => "#" + escHtml(t)).join(" ") || "(none)"}<br>
+      ${links || "no links proposed"}
+    </div>
+    <div class="actions">
+      <button class="view">View</button>
+      <button class="approve">Approve</button>
+      <button class="edit">Edit</button>
+      <button class="discard">Discard</button>
+    </div>`;
+  // "View": read the full draft before deciding — renders the proposed
+  // content (which is exactly what approve() would write, minus the
+  // ## Related section added for accepted links).
+  card.querySelector(".view").addEventListener("click", () => {
+    const existing = card.querySelector(".fpreview");
+    if (existing) { existing.remove(); card.querySelector(".view").textContent = "View"; return; }
+    const prev = document.createElement("div");
+    prev.className = "fpreview md";
+    prev.innerHTML = mdToHtml(item.proposed_content);
+    card.appendChild(prev);
+    card.querySelector(".view").textContent = "Hide";
+  });
+  if (!inChat) {
+    card.querySelector(".fsel").addEventListener("change", (e) => {
+      if (e.target.checked) state.selectedApprovals.add(item.id);
+      else state.selectedApprovals.delete(item.id);
+    });
+  }
+  const done = (text, ok) => {
+    card.querySelector(".actions").remove();
+    card.querySelector("textarea")?.remove();
+    card.querySelector(".fpreview")?.remove();
+    const s = document.createElement("div");
+    s.className = "fstate" + (ok ? " ok" : "");
+    s.textContent = text;
+    card.appendChild(s);
+  };
+  card.querySelector(".approve").addEventListener("click", async () => {
+    try {
+      const r = await api(`/api/approvals/${item.id}/approve`, { method: "POST" });
+      state.selectedApprovals.delete(item.id);
+      done(`✓ approved — wrote ${r.path}`, true);
+      if (!inChat) setTimeout(renderApprovals, 600);
+      addMsg("assistant", `Approved — ${r.path} written to the vault${r.links.length ? `, linked to ${r.links.join(", ")}` : ""}.`);
+      refresh();
+    } catch (err) { done("✗ " + err.message, false); }
+  });
+  card.querySelector(".discard").addEventListener("click", async () => {
+    try {
+      await api(`/api/approvals/${item.id}/discard`, { method: "POST" });
+      state.selectedApprovals.delete(item.id);
+      done("✗ discarded — nothing written", false);
+      addMsg("assistant", `Discarded draft ${item.proposed_path}.`);
+      refresh();
+    } catch (err) { done("✗ " + err.message, false); }
+  });
+  card.querySelector(".edit").addEventListener("click", () => {
+    if (card.querySelector("textarea")) return;
+    const ta = document.createElement("textarea");
+    ta.value = item.proposed_content;
+    card.appendChild(ta);
+    const save = document.createElement("button");
+    save.textContent = "Save draft";
+    save.style.marginTop = "8px";
+    card.appendChild(save);
+    save.addEventListener("click", async () => {
+      try {
+        const updated = await api(`/api/approvals/${item.id}/update`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content: ta.value }),
+        });
+        item.proposed_content = updated.proposed_content;
+        ta.remove(); save.remove();
+        addMsg("assistant", `Draft #${item.id} updated (still pending approval).`);
+        refresh();
+      } catch (err) { addMsg("assistant", err.message, true); }
+    });
+  });
+  return card;
+}
+
+/** Consent card for editing an ai-restricted (private/hidden) note: the
+ *  content would be sent to the AI provider, so the user decides per call —
+ *  never remembered (groups.md traits). Replaces the old window.confirm. */
+function consentCard(r) {
+  const card = document.createElement("div");
+  card.className = "filecard consent";
+  card.innerHTML = `
+    <div class="fname">${escHtml(r.path)}</div>
+    <div class="fmeta">
+      group: ${escHtml(r.group)} — kept away from the AI.<br>
+      Send its content to the AI for this one edit? Decided per request, never remembered.
+    </div>
+    <div class="actions">
+      <button class="keep">Keep private</button>
+      <button class="send-once">Send once</button>
+    </div>`;
+  const done = (text, ok) => {
+    card.querySelector(".actions").remove();
+    const s = document.createElement("div");
+    s.className = "fstate" + (ok ? " ok" : "");
+    s.textContent = text;
+    card.appendChild(s);
+  };
+  card.querySelector(".keep").addEventListener("click", () => {
+    done("✗ kept private — nothing was sent or changed", false);
+    addMsg("assistant", `Kept ${r.path} away from the AI — nothing was sent or changed.`);
+  });
+  card.querySelector(".send-once").addEventListener("click", async () => {
+    card.querySelector(".send-once").disabled = true;
+    try {
+      const edited = await api("/api/edit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: r.path, instruction: r.instruction, allowPrivate: true }),
+      });
+      done("✓ sent for this one edit", true);
+      addMsg("assistant", edited.changed
+        ? `Done — edited ${edited.path} directly (with your approval for this ${r.group} note).`
+        : `No changes were needed to ${edited.path}.`);
+      refresh();
+    } catch (err) { done("✗ " + err.message, false); }
+  });
+  // Safe default for keyboard users: focus lands on decline.
+  setTimeout(() => card.querySelector(".keep")?.focus(), 0);
+  return card;
+}
+
+/** Ingest form + batch approve/discard controls (plan Section 5, Phase 4:
+ *  "batch-review imported drafts rather than one-by-one"). */
+function approvalsToolbar() {
+  const bar = document.createElement("div");
+  bar.className = "approvals-toolbar";
+  bar.innerHTML = `
+    <div class="ingest-row">
+      <input type="text" id="ingestPath" aria-label="File or folder to ingest" placeholder="file or folder to ingest (.txt/.md)…">
+      <button id="ingestBtn">Ingest</button>
+    </div>
+    <div class="batch-row" id="batchRow" style="display:${state.approvals.length ? "flex" : "none"}">
+      <label><input type="checkbox" id="selectAll"> select all</label>
+      <button id="approveSelected">Approve selected</button>
+      <button id="discardSelected">Discard selected</button>
+    </div>`;
+
+  const ingestBtn = bar.querySelector("#ingestBtn");
+  ingestBtn.addEventListener("click", async () => {
+    const input = bar.querySelector("#ingestPath");
+    const p = input.value.trim();
+    if (!p) return;
+    ingestBtn.textContent = "ingesting…";
+    ingestBtn.disabled = true;
+    try {
+      // Ingest runs as a background job on the engine; poll for progress so
+      // big batches show n/total instead of a frozen button.
+      await api("/api/ingest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: p }),
+      });
+      let job;
+      do {
+        await new Promise((r) => setTimeout(r, 600));
+        job = await api("/api/ingest/status");
+        if (!job.finished && job.total) ingestBtn.textContent = `ingesting ${job.done}/${job.total}…`;
+      } while (!job.finished);
+      if (job.error) throw new Error(job.error);
+      const r = job.result;
+      addMsg("assistant",
+        `Ingested ${r.queued.length} file(s) from ${p}` +
+        (r.errors.length ? `, skipped ${r.errors.length} (unsupported extension or extraction error)` : "") +
+        `. Review below — imported files are new files, so they wait for approval like anything else.`);
+      input.value = "";
+      await refresh();
+    } catch (err) {
+      addMsg("assistant", "Ingest failed: " + err.message, true);
+    } finally {
+      ingestBtn.textContent = "Ingest";
+      ingestBtn.disabled = false;
+    }
+  });
+
+  bar.querySelector("#selectAll").addEventListener("change", (e) => {
+    if (e.target.checked) state.approvals.forEach((a) => state.selectedApprovals.add(a.id));
+    else state.selectedApprovals.clear();
+    renderApprovals();
+  });
+  bar.querySelector("#approveSelected").addEventListener("click", () => runBatch("approve"));
+  bar.querySelector("#discardSelected").addEventListener("click", () => runBatch("discard"));
+  return bar;
+}
+
+async function runBatch(action) {
+  const ids = [...state.selectedApprovals];
+  if (!ids.length) { addMsg("assistant", "Select at least one pending draft first (checkbox next to its filename)."); return; }
+  try {
+    const r = await api("/api/approvals/batch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids, action }),
+    });
+    const done = action === "approve" ? r.approved.length : r.discarded.length;
+    addMsg("assistant",
+      `${action === "approve" ? "Approved" : "Discarded"} ${done} draft(s)` +
+      (r.errors.length ? `, ${r.errors.length} failed` : "") + ".");
+    state.selectedApprovals.clear();
+    await refresh();
+  } catch (err) {
+    addMsg("assistant", "Batch action failed: " + err.message, true);
+  }
+}
+
+function renderApprovals() {
+  const wrap = $("approvalsScroll");
+  wrap.innerHTML = "";
+  wrap.appendChild(approvalsToolbar());
+  if (!state.approvals.length) {
+    const empty = document.createElement("div");
+    empty.className = "approvals-empty";
+    empty.textContent = "nothing pending approval";
+    wrap.appendChild(empty);
+    return;
+  }
+  for (const item of state.approvals) wrap.appendChild(fileCard(item));
+}
+
+// ------------------------------------------------------------- tabs
+
+function switchTab(which) {
+  const chat = which === "chat";
+  $("tabChat").classList.toggle("active", chat);
+  $("tabApprovals").classList.toggle("active", !chat);
+  $("tabChat").setAttribute("aria-selected", String(chat));
+  $("tabApprovals").setAttribute("aria-selected", String(!chat));
+  $("chatScroll").style.display = chat ? "flex" : "none";
+  $("approvalsScroll").style.display = chat ? "none" : "flex";
+}
+$("tabChat").addEventListener("click", () => switchTab("chat"));
+$("tabApprovals").addEventListener("click", () => switchTab("approvals"));
+$("railApprovals").addEventListener("click", () => switchTab("approvals"));
+
+// ------------------------------------------------------------- notes / search / settings panel
+
+let panelMode = null;
+const RAIL_FOR_MODE = { notes: "railNotes", search: "railSearch", settings: "railSettings" };
+
+function setRailActive(mode) {
+  for (const id of ["railGraph", "railNotes", "railSearch", "railSettings"]) {
+    $(id).classList.toggle("active", id === (mode ? RAIL_FOR_MODE[mode] : "railGraph"));
+  }
+}
+
+function setNoteButtons(visible) {
+  for (const id of ["panelEdit", "panelRaw", "panelLink", "panelAutolink"]) {
+    $(id).style.display = visible ? "" : "none";
+  }
+}
+
+function closePanel() {
+  panelMode = null;
+  $("panel").classList.remove("open", "wide");
+  setNoteButtons(false);
+  setRailActive(null);
+}
+
+function togglePanel(mode) {
+  if (panelMode === mode) return closePanel();
+  panelMode = mode;
+  $("panel").classList.add("open");
+  $("panel").classList.remove("wide");
+  setNoteButtons(false);
+  setRailActive(mode);
+  renderPanel();
+}
+
+function noteRows(container, filter, tag) {
+  const notes = state.graph?.notes ?? [];
+  const q = (filter ?? "").toLowerCase();
+  const shown = notes.filter((n) =>
+    (!tag || n.tags.includes(tag)) &&
+    (!q || n.path.toLowerCase().includes(q) || n.title.toLowerCase().includes(q) ||
+    n.tags.some((t) => t.includes(q)))
+  );
+  for (const n of shown) {
+    const row = document.createElement("div");
+    row.className = "note-row";
+    row.innerHTML = `${escHtml(n.path)}<div class="tags">${n.tags.map((t) => "#" + escHtml(t)).join(" ") || "&nbsp;"}</div>`;
+    act(row, () => openNote(n.path));
+    container.appendChild(row);
+  }
+  if (!shown.length) {
+    const none = document.createElement("div");
+    none.className = "note-row none";
+    none.textContent = q || tag ? "no matches" : "no notes yet";
+    container.appendChild(none);
+  }
+}
+
+let activeTagFilter = null;
+
+/** Chip bar of every tag in the vault; clicking toggles activeTagFilter and re-renders. */
+function tagBar() {
+  const counts = new Map();
+  for (const n of state.graph?.notes ?? [])
+    for (const t of n.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
+  if (!counts.size) return null;
+  if (activeTagFilter && !counts.has(activeTagFilter)) activeTagFilter = null;
+
+  const bar = document.createElement("div");
+  bar.className = "tag-bar";
+  const sorted = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  for (const [t, c] of sorted) {
+    const chip = document.createElement("span");
+    chip.className = "tag-chip" + (t === activeTagFilter ? " active" : "");
+    chip.innerHTML = `#${escHtml(t)}<span class="n">${c}</span>`;
+    chip.setAttribute("aria-pressed", String(t === activeTagFilter));
+    act(chip, () => {
+      activeTagFilter = activeTagFilter === t ? null : t;
+      renderPanel();
+    });
+    bar.appendChild(chip);
+  }
+  return bar;
+}
+
+/** Full-text search via the engine (searches file content, not just titles). */
+async function runSearch(query, container) {
+  const q = query.trim();
+  container.innerHTML = "";
+  if (!q) { noteRows(container); return; }
+
+  let results;
+  try {
+    results = await api(`/api/search?q=${encodeURIComponent(q)}`);
+    if (!showHidden) {
+      const hidden = hiddenGroupSet(state.rawGraph);
+      results = results.filter((r) => !hidden.has(r.group ?? "public"));
+    }
+  } catch (err) {
+    const row = document.createElement("div");
+    row.className = "note-row none";
+    row.textContent = "search failed: " + err.message;
+    container.appendChild(row);
+    return;
+  }
+
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  const mark = (text) =>
+    esc(text).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), (m) => `<em class="hit">${m}</em>`);
+
+  for (const r of results) {
+    const row = document.createElement("div");
+    row.className = "note-row";
+    const snippets = r.matches
+      .map((m) => `<div class="snippet"><span class="ln">${m.line}</span>${mark(m.text)}</div>`)
+      .join("");
+    row.innerHTML = `${mark(r.path)}<div class="tags">${r.tags.map((t) => "#" + escHtml(t)).join(" ") || "&nbsp;"}</div>${snippets}`;
+    act(row, () => openNote(r.path));
+    container.appendChild(row);
+  }
+  if (!results.length) {
+    const none = document.createElement("div");
+    none.className = "note-row none";
+    none.textContent = "no matches in any note";
+    container.appendChild(none);
+  }
+}
+
+async function renderPanel() {
+  const body = $("panelBody");
+  body.innerHTML = "";
+  if (panelMode === "notes") {
+    $("panelTitle").textContent = "Notes";
+    const bar = tagBar();
+    if (bar) body.appendChild(bar);
+    noteRows(body, null, activeTagFilter);
+  } else if (panelMode === "search") {
+    $("panelTitle").textContent = "Search";
+    const input = document.createElement("input");
+    input.className = "search";
+    input.placeholder = "search all note content…";
+    const results = document.createElement("div");
+    body.appendChild(input);
+    body.appendChild(results);
+    noteRows(results); // empty query: browse everything
+
+    let timer = null;
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => runSearch(input.value, results), 200);
+    });
+    input.focus();
+  } else if (panelMode === "settings") {
+    $("panelTitle").textContent = "Settings";
+    let settings = null;
+    try { settings = await api("/api/settings"); } catch {}
+    const g = state.graph?.counts ?? { notes: 0, links: 0 };
+
+    // --- theme (interface-local, works even with the engine offline)
+    const themeGroup = document.createElement("div");
+    themeGroup.className = "settings-group";
+    themeGroup.innerHTML = `
+      <div class="sg-label">theme</div>
+      <div class="theme-row">
+        <button class="ub mode" data-mode="dark">dark</button>
+        <button class="ub mode" data-mode="deep">deep field</button>
+        <button class="ub mode" data-mode="light">light</button>
+      </div>
+      <div class="theme-row">
+        ${Object.entries(ACCENTS).map(([name, color]) =>
+          `<button class="ub swatch" data-accent="${name}" title="${name}" aria-label="accent: ${name}" style="background:${color}"></button>`).join("")}
+      </div>`;
+    const syncThemeUI = () => {
+      themeGroup.querySelectorAll(".mode").forEach((el) => {
+        el.classList.toggle("active", el.dataset.mode === theme.mode);
+        el.setAttribute("aria-pressed", String(el.dataset.mode === theme.mode));
+      });
+      themeGroup.querySelectorAll(".swatch").forEach((el) => {
+        el.classList.toggle("active", el.dataset.accent === theme.accent);
+        el.setAttribute("aria-pressed", String(el.dataset.accent === theme.accent));
+      });
+    };
+    themeGroup.querySelectorAll(".mode").forEach((el) =>
+      el.addEventListener("click", () => { theme.mode = el.dataset.mode; syncThemeUI(); }));
+    themeGroup.querySelectorAll(".swatch").forEach((el) =>
+      el.addEventListener("click", () => { theme.accent = el.dataset.accent; syncThemeUI(); }));
+    syncThemeUI();
+    body.appendChild(themeGroup);
+
+    if (!settings) {
+      const offline = document.createElement("div");
+      offline.className = "settings-group";
+      offline.innerHTML = `<div class="sg-note">engine offline — provider and vault settings unavailable until it's back.</div>`;
+      body.appendChild(offline);
+      return;
+    }
+
+    // --- AI provider (persisted per-vault in .mindlink/settings.json)
+    const provGroup = document.createElement("div");
+    provGroup.className = "settings-group";
+    provGroup.innerHTML = `
+      <div class="sg-label">ai provider</div>
+      <select id="setProvider" aria-label="AI provider">
+        ${["claude", "ollama", "mock"].map((p) =>
+          `<option value="${p}" ${settings.provider === p ? "selected" : ""}>${p}</option>`).join("")}
+      </select>
+      <div id="provFields"></div>
+      <button id="saveProvider">Save provider settings</button>
+      <div class="sg-note" id="provNote"></div>`;
+    const provFields = provGroup.querySelector("#provFields");
+    const provNote = provGroup.querySelector("#provNote");
+    const renderProvFields = () => {
+      const p = provGroup.querySelector("#setProvider").value;
+      if (p === "ollama") {
+        provFields.innerHTML = `
+          <input type="text" id="setOllamaHost" placeholder="ollama host" aria-label="Ollama host" value="${escHtml(settings.ollamaHost)}">
+          <input type="text" id="setOllamaModel" placeholder="ollama model" aria-label="Ollama model" value="${escHtml(settings.ollamaModel)}">`;
+        provNote.textContent = "needs a running Ollama with the model pulled";
+      } else if (p === "claude") {
+        provFields.innerHTML = `<input type="text" id="setClaudeModel" placeholder="claude model" aria-label="Claude model" value="${escHtml(settings.claudeModel)}">`;
+        provNote.textContent = "API key is read from ANTHROPIC_API_KEY in .env — never stored here";
+      } else {
+        provFields.innerHTML = "";
+        provNote.textContent = "mock is a deterministic offline stub for testing";
+      }
+    };
+    provGroup.querySelector("#setProvider").addEventListener("change", renderProvFields);
+    renderProvFields();
+    provGroup.querySelector("#saveProvider").addEventListener("click", async () => {
+      const btn = provGroup.querySelector("#saveProvider");
+      const patch = { provider: provGroup.querySelector("#setProvider").value };
+      const oh = provGroup.querySelector("#setOllamaHost");
+      const om = provGroup.querySelector("#setOllamaModel");
+      const cm = provGroup.querySelector("#setClaudeModel");
+      if (oh) patch.ollamaHost = oh.value;
+      if (om) patch.ollamaModel = om.value;
+      if (cm) patch.claudeModel = cm.value;
+      btn.textContent = "saving…";
+      try {
+        settings = { ...settings, ...(await api("/api/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(patch),
+        })) };
+        btn.textContent = "saved ✓";
+        addMsg("assistant", `AI provider set to ${settings.provider} (saved in the vault's .mindlink/settings.json, applies to the next AI request).`);
+        setTimeout(() => { btn.textContent = "Save provider settings"; }, 1500);
+        refresh();
+      } catch (err) {
+        btn.textContent = "Save provider settings";
+        addMsg("assistant", "Couldn't save settings: " + err.message, true);
+      }
+    });
+    body.appendChild(provGroup);
+
+    // --- link groups: groups.md is the source of truth (same file the CLI
+    // `groups` command creates); this editor reads and writes it directly.
+    let groupsCfg = null;
+    try { groupsCfg = await api("/api/groups"); } catch {}
+    if (groupsCfg) {
+      const grpGroup = document.createElement("div");
+      grpGroup.className = "settings-group";
+      const summary = Object.entries(groupsCfg.groups)
+        .map(([n, t]) => n + (t.length ? ` (${t.join(", ")})` : ""))
+        .join(" · ");
+      grpGroup.innerHTML = `
+        <div class="sg-label">link groups</div>
+        <div class="sg-note" style="margin-top:0; margin-bottom:6px;">${escHtml(summary)}</div>
+        <textarea class="groups-raw" id="groupsRaw" spellcheck="false" aria-label="groups.md contents"></textarea>
+        <button id="saveGroups">Save groups.md</button>
+        <div class="sg-note">${groupsCfg.exists
+          ? "editing <vault>/groups.md — folder defaults & who-may-link-to-whom rules"
+          : "groups.md doesn't exist yet — saving creates it from this template"}</div>`;
+      grpGroup.querySelector("#groupsRaw").value = groupsCfg.raw;
+
+      // Violations report: links that already exist in the files but the
+      // current rules forbid (rules gate creation, they never strip files —
+      // fixing these is a deliberate act, so each row just opens the note).
+      const violations = groupsCfg.violations ?? [];
+      const vWrap = document.createElement("div");
+      vWrap.className = "sg-violations";
+      if (violations.length) {
+        vWrap.innerHTML = `
+          <div class="sg-label">rule violations (${violations.length})</div>
+          <div class="sg-note" style="margin-top:0; margin-bottom:4px;">existing links your current rules forbid — nothing is removed automatically; click one to open the linking note</div>`;
+        for (const v of violations) {
+          const row = document.createElement("div");
+          row.className = "violation-row";
+          row.innerHTML = `${escHtml(v.source)} <span class="vg">(${escHtml(v.sourceGroup)})</span> → ${escHtml(v.target)} <span class="vg">(${escHtml(v.targetGroup)})</span>`;
+          row.title = `open ${v.source}`;
+          act(row, () => openNote(v.source));
+          vWrap.appendChild(row);
+        }
+      } else {
+        vWrap.innerHTML = `<div class="sg-note">no existing links violate the current rules ✓</div>`;
+      }
+      grpGroup.appendChild(vWrap);
+
+      grpGroup.querySelector("#saveGroups").addEventListener("click", async () => {
+        const btn = grpGroup.querySelector("#saveGroups");
+        btn.textContent = "saving…";
+        try {
+          await api("/api/groups", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ content: grpGroup.querySelector("#groupsRaw").value }),
+          });
+          btn.textContent = "saved ✓";
+          addMsg("assistant", "Link groups saved — every note's group and the graph were re-resolved under the new rules.");
+          await refresh();
+          setTimeout(() => { if (panelMode === "settings") renderPanel(); }, 600);
+        } catch (err) {
+          btn.textContent = "Save groups.md";
+          addMsg("assistant", "Couldn't save groups.md: " + err.message, true);
+        }
+      });
+      body.appendChild(grpGroup);
+    }
+
+    // --- vault roots: two saved choices, one active.
+    //   1 · device root    — the big tree (defaults to the home directory)
+    //   2 · personal vault — the curated folder
+    // The personal vault sits inside the device root, so device-root scope is
+    // the combined graph where notes from both can be linked to each other.
+    let home = "";
+    try { home = (await api("/api/health")).home ?? ""; } catch {}
+    const roots = {
+      device: localStorage.getItem("vm-root-device") || home,
+      vault: localStorage.getItem("vm-root-vault") || settings.vault,
+    };
+    // First run: remember the launch vault as the personal vault.
+    if (!localStorage.getItem("vm-root-vault")) localStorage.setItem("vm-root-vault", roots.vault);
+
+    const rootsGroup = document.createElement("div");
+    rootsGroup.className = "settings-group";
+    const rootRow = (key, label) => {
+      const isActive = settings.vault === roots[key];
+      return `
+        <div class="root-tag">${label}${isActive ? ' <span class="on">● active</span>' : ""}</div>
+        <input type="text" id="root_${key}" aria-label="${label}" value="${escHtml(roots[key])}">
+        <button id="use_${key}" ${isActive ? "disabled" : ""}>${isActive ? "Active" : "Use this root"}</button>`;
+    };
+    rootsGroup.innerHTML = `
+      <div class="sg-label">vault roots</div>
+      ${rootRow("device", "1 · device root")}
+      ${rootRow("vault", "2 · personal vault")}
+      <div class="sg-note">the personal vault lives inside the device root — switch to the device root for one combined graph, where ⛓ link connects notes from both. Roots must be existing folders; switching lasts until the engine restarts.</div>`;
+    const useRoot = async (key) => {
+      const input = rootsGroup.querySelector(`#root_${key}`);
+      const btn = rootsGroup.querySelector(`#use_${key}`);
+      const p = input.value.trim();
+      if (!p) return;
+      localStorage.setItem(`vm-root-${key === "device" ? "device" : "vault"}`, p);
+      btn.textContent = "switching…";
+      try {
+        const r = await api("/api/vault", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: p }),
+        });
+        state.positions.clear();
+        state.selected = null;
+        $("topPath").innerHTML = `~/vault/`;
+        addMsg("assistant", `Switched to ${key === "device" ? "device root" : "personal vault"}: ${r.vault}`);
+        await refresh();
+        renderPanel(); // re-read settings for the new root
+      } catch (err) {
+        btn.textContent = "Use this root";
+        addMsg("assistant", "Couldn't switch root: " + err.message, true);
+      }
+    };
+    rootsGroup.querySelector("#use_device").addEventListener("click", () => useRoot("device"));
+    rootsGroup.querySelector("#use_vault").addEventListener("click", () => useRoot("vault"));
+    body.appendChild(rootsGroup);
+
+    // --- engine info + sync
+    const infoGroup = document.createElement("div");
+    infoGroup.className = "settings-group";
+    infoGroup.innerHTML = `
+      <div class="kv"><b>engine</b>${API || location.origin}</div>
+      <div class="kv"><b>index</b>${g.notes} notes · ${g.links} links</div>`;
+    const sync = document.createElement("button");
+    sync.textContent = "Sync now";
+    sync.addEventListener("click", async () => {
+      sync.textContent = "syncing…";
+      try {
+        const r = await api("/api/sync", { method: "POST" });
+        sync.textContent = `synced: ${r.notes} notes, ${r.links} links`;
+        await refresh();
+      } catch (err) { sync.textContent = "sync failed: " + err.message; }
+    });
+    infoGroup.appendChild(sync);
+    const idx = document.createElement("button");
+    idx.textContent = "Generate folder indexes";
+    idx.style.marginLeft = "8px";
+    idx.addEventListener("click", async () => {
+      idx.textContent = "indexing…";
+      idx.disabled = true;
+      try {
+        const r = await api("/api/index-folders", { method: "POST" });
+        addMsg("assistant",
+          `Folder indexing: ${r.queued.length} new index(es) queued for approval, ` +
+          `${r.updated.length} refreshed in place, ${r.skipped.length} hand-written one(s) left alone` +
+          (r.errors.length ? `, ${r.errors.length} error(s)` : "") +
+          `. New indexes are new files — approve them from the Approvals tab (batch approve works).`);
+        await refresh();
+      } catch (err) {
+        addMsg("assistant", "Folder indexing failed: " + err.message, true);
+      } finally {
+        idx.textContent = "Generate folder indexes";
+        idx.disabled = false;
+      }
+    });
+    infoGroup.appendChild(idx);
+    body.appendChild(infoGroup);
+  }
+}
+
+// ------------------------------------------------------------- note reader
+
+/** Tiny markdown renderer: enough for vault notes (headings, lists, bold,
+ *  code, [[wikilinks]]). Content is HTML-escaped first. */
+function mdToHtml(raw) {
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  let body = raw;
+  const fm = raw.match(/^---\n[\s\S]*?\n---\n?/);
+  if (fm) body = raw.slice(fm[0].length);
+
+  let html = "", inList = false, inCode = false;
+  for (const line of esc(body).split("\n")) {
+    if (line.startsWith("```")) {
+      if (inList) { html += "</ul>"; inList = false; }
+      inCode = !inCode;
+      html += inCode ? "<pre>" : "</pre>";
+      continue;
+    }
+    if (inCode) { html += line + "\n"; continue; }
+    let l = line
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+      .replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g,
+        (_, t, alias) => `<span class="wl" role="link" tabindex="0" data-target="${t.trim().replace(/"/g, "&quot;")}">${alias ?? t.trim()}</span>`);
+    if (/^- /.test(l)) {
+      if (!inList) { html += "<ul>"; inList = true; }
+      html += `<li>${l.slice(2)}</li>`;
+      continue;
+    }
+    if (inList) { html += "</ul>"; inList = false; }
+    if (/^### /.test(l)) html += `<h3>${l.slice(4)}</h3>`;
+    else if (/^## /.test(l)) html += `<h2>${l.slice(3)}</h2>`;
+    else if (/^# /.test(l)) html += `<h1>${l.slice(2)}</h1>`;
+    else if (l.trim() !== "") html += `<p>${l}</p>`;
+  }
+  if (inList) html += "</ul>";
+  if (inCode) html += "</pre>";
+  return html;
+}
+
+/** Resolve a wikilink target to an indexed note path (Obsidian-style:
+ *  exact path first, then basename). */
+function resolveWikilinkUI(target) {
+  const notes = state.graph?.notes ?? [];
+  const want = (target.endsWith(".md") ? target : target + ".md").toLowerCase();
+  const base = want.split("/").pop();
+  return (
+    notes.find((n) => n.path.toLowerCase() === want)?.path ??
+    notes.find((n) => n.path.toLowerCase().split("/").pop() === base)?.path ??
+    null
+  );
+}
+
+/**
+ * Editable tag chips for the note reader: × removes a tag, "+ tag" opens an
+ * input suggesting existing vault tags (or creating a brand-new one). Every
+ * change replaces the note's full tag list via POST /api/tags.
+ */
+function noteTagsEditor(relPath, tags, group) {
+  const meta = document.createElement("div");
+  meta.className = "meta";
+
+  if (group) {
+    const g = document.createElement("span");
+    g.className = `chip group g-${group}`;
+    g.textContent = group;
+    g.title = "link group — set per note via `group:` frontmatter, per folder via groups.md";
+    meta.appendChild(g);
+  }
+
+  const save = async (next) => {
+    try {
+      await api("/api/tags", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: relPath, tags: next }),
+      });
+      await refresh();
+      openNote(relPath);
+    } catch (err) {
+      addMsg("assistant", "Tag update failed: " + err.message, true);
+    }
+  };
+
+  for (const t of tags) {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = "#" + t;
+    const x = document.createElement("span");
+    x.className = "x";
+    x.textContent = "×";
+    x.title = `remove #${t}`;
+    x.setAttribute("aria-label", `remove #${t}`);
+    act(x, () => save(tags.filter((v) => v !== t)));
+    chip.appendChild(x);
+    meta.appendChild(chip);
+  }
+
+  const add = document.createElement("span");
+  add.className = "chip add";
+  add.textContent = "+ tag";
+  const editor = document.createElement("span");
+  editor.className = "tag-editor";
+  editor.style.display = "none";
+  const input = document.createElement("input");
+  input.placeholder = "tag…";
+  input.setAttribute("aria-label", "new tag");
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-controls", "tagSuggest");
+  input.setAttribute("aria-autocomplete", "list");
+  input.spellcheck = false;
+  const suggest = document.createElement("div");
+  suggest.className = "tag-suggest";
+  suggest.id = "tagSuggest";
+  suggest.setAttribute("role", "listbox");
+  editor.appendChild(input);
+  editor.appendChild(suggest);
+  meta.appendChild(add);
+  meta.appendChild(editor);
+
+  const allTags = [...new Set((state.graph?.notes ?? []).flatMap((n) => n.tags))].sort();
+  const clean = (v) => v.trim().replace(/^#/, "").toLowerCase();
+
+  const close = () => {
+    editor.style.display = "none";
+    add.style.display = "";
+    suggest.innerHTML = "";
+    input.value = "";
+  };
+  const commit = (v) => {
+    const t = clean(v);
+    if (!t || tags.includes(t)) return close();
+    save([...tags, t]);
+  };
+  let selIdx = -1;
+  const optionEls = () => [...suggest.querySelectorAll(".opt")];
+  const setSel = (i) => {
+    const opts = optionEls();
+    selIdx = i;
+    opts.forEach((o, j) => {
+      o.classList.toggle("sel", j === i);
+      o.setAttribute("aria-selected", String(j === i));
+    });
+    if (i >= 0) {
+      input.setAttribute("aria-activedescendant", opts[i].id);
+      opts[i].scrollIntoView({ block: "nearest" });
+    } else input.removeAttribute("aria-activedescendant");
+  };
+  const renderSuggest = () => {
+    const q = clean(input.value);
+    suggest.innerHTML = "";
+    selIdx = -1;
+    input.removeAttribute("aria-activedescendant");
+    const opts = allTags.filter((t) => !tags.includes(t) && (!q || t.includes(q)));
+    const addRow = (label, value, extraClass = "") => {
+      const row = document.createElement("div");
+      row.className = "opt" + extraClass;
+      row.id = "tagopt-" + optionEls().length;
+      row.setAttribute("role", "option");
+      row.dataset.value = value;
+      row.textContent = label;
+      // mousedown (not click) so it fires before the input's blur closes us
+      row.addEventListener("mousedown", (e) => { e.preventDefault(); commit(value); });
+      suggest.appendChild(row);
+    };
+    for (const t of opts.slice(0, 8)) addRow("#" + t, t);
+    if (q && !opts.includes(q)) addRow(`create #${q}`, q, " new");
+  };
+
+  act(add, () => {
+    add.style.display = "none";
+    editor.style.display = "";
+    renderSuggest();
+    input.focus();
+  });
+  input.addEventListener("input", renderSuggest);
+  input.addEventListener("keydown", (e) => {
+    const n = optionEls().length;
+    if (e.key === "ArrowDown" && n) { e.preventDefault(); setSel((selIdx + 1) % n); }
+    else if (e.key === "ArrowUp" && n) { e.preventDefault(); setSel((selIdx - 1 + n) % n); }
+    else if (e.key === "Enter") commit(selIdx >= 0 ? optionEls()[selIdx].dataset.value : input.value);
+    else if (e.key === "Escape") { e.stopPropagation(); close(); add.focus(); }
+  });
+  input.addEventListener("blur", () => setTimeout(close, 120));
+
+  return meta;
+}
+
+async function openNote(relPath) {
+  panelMode = "note";
+  setRailActive(null);
+  state.selected = relPath;
+  $("topPath").innerHTML = `~/vault/<span>${escHtml(relPath)}</span>`;
+  renderGraph();
+
+  const panel = $("panel");
+  panel.classList.add("open", "wide");
+  $("panelTitle").textContent = relPath;
+  setNoteButtons(true);
+  const body = $("panelBody");
+  body.innerHTML = `<div class="md"><p>loading…</p></div>`;
+  try {
+    const { content } = await api(`/api/note?path=${encodeURIComponent(relPath)}`);
+    // rawGraph, not the filtered view: a hidden note opened via a direct
+    // wikilink still shows its tags and group chip.
+    const note = (state.rawGraph?.notes ?? []).find((n) => n.path === relPath);
+    body.innerHTML = `<div class="md">${mdToHtml(content)}</div>`;
+    body.querySelector(".md").prepend(noteTagsEditor(relPath, note?.tags ?? [], note?.group));
+  } catch (err) {
+    body.innerHTML = `<div class="md"><p>Couldn't load ${escHtml(relPath)}: ${escHtml(err.message)}</p></div>`;
+  }
+}
+
+// Wikilinks inside the reader navigate between notes (click or Enter).
+function followWikilink(wl) {
+  const target = resolveWikilinkUI(wl.dataset.target);
+  if (target) openNote(target);
+  else { wl.classList.add("dead"); wl.removeAttribute("tabindex"); }
+}
+$("panelBody").addEventListener("click", (e) => {
+  const wl = e.target.closest(".wl");
+  if (wl) followWikilink(wl);
+});
+$("panelBody").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  const wl = e.target.closest(".wl");
+  if (wl) { e.preventDefault(); followWikilink(wl); }
+});
+
+// "✦ ai edit" pre-fills the chat with an edit request for this note.
+$("panelEdit").addEventListener("click", () => {
+  const path = $("panelTitle").textContent;
+  switchTab("chat");
+  const input = $("chatInput");
+  input.value = `edit ${path}: `;
+  input.focus();
+});
+
+// "✎ edit file" — manual raw-markdown editor. Saves apply immediately:
+// this is an edit to an EXISTING file, so per the two-tier model it never
+// goes through the approval queue (the engine refuses paths that don't
+// already exist, so this can't quietly create files either).
+$("panelRaw").addEventListener("click", async () => {
+  const relPath = $("panelTitle").textContent;
+  const body = $("panelBody");
+  body.innerHTML = `<div class="md"><p>loading…</p></div>`;
+  let content;
+  try {
+    ({ content } = await api(`/api/note?path=${encodeURIComponent(relPath)}`));
+  } catch (err) {
+    body.innerHTML = `<div class="md"><p>Couldn't load ${escHtml(relPath)}: ${escHtml(err.message)}</p></div>`;
+    return;
+  }
+  body.innerHTML = "";
+  const ta = document.createElement("textarea");
+  ta.className = "raw";
+  ta.value = content;
+  const actions = document.createElement("div");
+  actions.className = "editor-actions";
+  actions.innerHTML = `<button class="save">Save</button><button class="cancel">Cancel</button>`;
+  body.appendChild(ta);
+  body.appendChild(actions);
+  ta.focus();
+
+  actions.querySelector(".cancel").addEventListener("click", () => openNote(relPath));
+  actions.querySelector(".save").addEventListener("click", async () => {
+    const saveBtn = actions.querySelector(".save");
+    saveBtn.textContent = "saving…";
+    try {
+      const r = await api("/api/note/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: relPath, content: ta.value }),
+      });
+      addMsg("assistant", r.changed ? `Saved ${relPath} (manual edit, applied immediately).` : `No changes to save in ${relPath}.`);
+      await refresh();
+      openNote(relPath);
+    } catch (err) {
+      saveBtn.textContent = "Save";
+      addMsg("assistant", "Save failed: " + err.message, true);
+    }
+  });
+});
+
+// "⚡ auto-link" — Wikipedia-style: first mentions of known note names in
+// this note's body become inline [[links]]. Edit to an existing file →
+// applies immediately.
+$("panelAutolink").addEventListener("click", async () => {
+  const relPath = $("panelTitle").textContent;
+  try {
+    const r = await api("/api/autolink", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: relPath }),
+    });
+    addMsg("assistant", r.changed
+      ? `Auto-linked ${r.linked.length} term(s) in ${relPath}: ${r.linked.map((l) => `"${l.term}"`).join(", ")}.`
+      : `No new inline links found in ${relPath} — every known term is either absent or already linked.`);
+    await refresh();
+    openNote(relPath);
+  } catch (err) {
+    addMsg("assistant", "Auto-link failed: " + err.message, true);
+  }
+});
+
+// "⛓ link" — pick another note to wikilink both ways. Also an edit to
+// existing files, so it applies immediately.
+$("panelLink").addEventListener("click", () => {
+  const relPath = $("panelTitle").textContent;
+  const body = $("panelBody");
+  body.innerHTML = `<div class="link-hint">link ${escHtml(relPath)} ↔ … pick a note:</div>`;
+  // Link-group rules: only offer notes at least one direction may link to
+  // (the engine writes just the allowed direction when it's one-way).
+  const srcGroup = groupOfNote(relPath);
+  const candidates = (state.graph?.notes ?? []).filter((n) => n.path !== relPath);
+  const others = candidates.filter(
+    (n) => canLinkGroups(srcGroup, n.group ?? "public") || canLinkGroups(n.group ?? "public", srcGroup)
+  );
+  const ruledOut = candidates.length - others.length;
+  if (ruledOut > 0) {
+    body.innerHTML += `<div class="link-hint">${ruledOut} note(s) not offered — link rules (groups.md) forbid ${srcGroup} linking to their group</div>`;
+  }
+  if (!others.length) {
+    body.innerHTML += `<div class="note-row none">no linkable notes</div>`;
+    return;
+  }
+  for (const n of others) {
+    const row = document.createElement("div");
+    row.className = "note-row";
+    row.innerHTML = `${escHtml(n.path)}<div class="tags">${n.tags.map((t) => "#" + escHtml(t)).join(" ") || "&nbsp;"}</div>`;
+    act(row, async () => {
+      if (row.getAttribute("aria-disabled") === "true") return;
+      row.style.pointerEvents = "none";
+      row.setAttribute("aria-disabled", "true");
+      try {
+        const r = await api("/api/link", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source: relPath, target: n.path }),
+        });
+        addMsg("assistant", r.partial
+          ? `Linked one way only (${r.directions.forward ? `${r.source} → ${r.target}` : `${r.target} → ${r.source}`}) — link rules forbid the reverse (${r.sourceGroup} vs ${r.targetGroup}).`
+          : `Linked ${r.source} ↔ ${r.target} (both files updated immediately).`);
+        await refresh();
+        openNote(relPath);
+      } catch (err) {
+        addMsg("assistant", "Link failed: " + err.message, true);
+        row.style.pointerEvents = "";
+        row.removeAttribute("aria-disabled");
+      }
+    });
+    body.appendChild(row);
+  }
+});
+
+$("railGraph").addEventListener("click", closePanel);
+$("railNotes").addEventListener("click", () => togglePanel("notes"));
+$("railSearch").addEventListener("click", () => togglePanel("search"));
+$("railSettings").addEventListener("click", () => togglePanel("settings"));
+$("panelClose").addEventListener("click", closePanel);
+
+// Escape closes the slide-over and returns focus to the rail button that
+// opened it (or Graph for the note reader).
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !panelMode) return;
+  const railId = RAIL_FOR_MODE[panelMode] ?? "railGraph";
+  closePanel();
+  $(railId)?.focus();
+});
+
+// ------------------------------------------------------------- chat
+
+function addMsg(who, text, isErr = false) {
+  const el = document.createElement("div");
+  el.className = "msg " + (who === "user" ? "user" : "assistant");
+  const body = document.createElement("div");
+  body.className = "body" + (isErr ? " err" : "");
+  body.textContent = text;
+  el.innerHTML = `<div class="who">${who === "user" ? "You" : "LFE Mindlink"}</div>`;
+  el.appendChild(body);
+  $("chatScroll").appendChild(el);
+  $("chatScroll").scrollTop = $("chatScroll").scrollHeight;
+  return el;
+}
+
+async function sendChat() {
+  const input = $("chatInput");
+  const message = input.value.trim();
+  if (!message) return;
+  input.value = "";
+  addMsg("user", message);
+  const thinking = addMsg("assistant", "…");
+  $("syncText").textContent = "working…";
+  try {
+    const r = await api("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message }),
+    });
+    thinking.remove();
+    if (r.type === "queued") {
+      const msg = addMsg("assistant",
+        `Drafted a new note and proposed ${r.item.links.length} link${r.item.links.length === 1 ? "" : "s"}. This creates a file, so it's queued for your review.`);
+      msg.appendChild(fileCard({
+        id: r.item.id,
+        proposed_path: r.item.path,
+        proposed_tags: r.item.tags,
+        proposed_links: r.item.links.map((l) => l.path),
+        proposed_content: r.item.content,
+      }, { inChat: true }));
+    } else if (r.type === "edited") {
+      addMsg("assistant", r.changed
+        ? `Done — edited ${r.path} directly. Applied automatically, no new file created.`
+        : `No changes were needed to ${r.path}.`);
+    } else if (r.type === "consent") {
+      const msg = addMsg("assistant",
+        `${r.path} is in the ${r.group} group, which is kept away from the AI.`);
+      msg.appendChild(consentCard(r));
+    } else {
+      addMsg("assistant", r.reply);
+    }
+    await refresh();
+  } catch (err) {
+    thinking.remove();
+    addMsg("assistant", "Error: " + err.message, true);
+    refresh();
+  }
+}
+$("chatSend").addEventListener("click", sendChat);
+$("chatInput").addEventListener("keydown", (e) => { if (e.key === "Enter") sendChat(); });
+
+// ------------------------------------------------------------- boot
+
+refresh();
+// Poll only while visible; catch up immediately when the tab/window returns.
+setInterval(() => { if (!document.hidden) refresh(); }, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+</script>
+
+</body>
+</html>
