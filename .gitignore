@@ -6,6 +6,7 @@ node_modules/
 *.sqlite-shm
 src-tauri/target/
 src-tauri/binaries/
+src-tauri/gen/
 dist/
 *.log
 .DS_Store

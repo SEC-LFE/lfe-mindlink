@@ -73,4 +73,4 @@ The primary goal of this home lab setup is to establish a comprehensive Security
     *   All three logs are ingested by Logstash -> Indexable in Elasticsearch.
     *   **Wazuh** consumes these indices, correlates the sequence of events (process creation -> network failure) against its rule engine, elevates the severity, and triggers an alert dashboard update in Kibana.
 
-Related: [[Index/index]], [[AI/rag-pipelines]], [[famfi/cybersecurity-outline]]
+Related: [[Index/index]], [[AI/rag-pipelines]]

@@ -8,7 +8,7 @@ created: 2026-07-05
 
 Notes on retrieval-augmented generation pipeline security — ingestion, embedding, retrieval, and generation stages, and where each can be attacked or hardened.
 
-Related: [[Index/index]], [[Cybersecurity/home-lab]], [[famfi/cybersecurity-outline]]
+Related: [[Index/index]], [[Cybersecurity/home-lab]]
 
 ***
 

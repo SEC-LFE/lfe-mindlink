@@ -34,9 +34,9 @@
     "externalBin": [
       "binaries/mindlink-engine"
     ],
-    "resources": [
-      "binaries/better_sqlite3.node",
-      "binaries/schema.sql"
-    ]
+    "resources": {
+      "binaries/better_sqlite3.node": "better_sqlite3.node",
+      "binaries/schema.sql": "schema.sql"
+    }
   }
 }

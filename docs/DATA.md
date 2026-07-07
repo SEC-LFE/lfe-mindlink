@@ -52,7 +52,7 @@ Body content, organized under ## sections.
 ## Related
 - [[Cybersecurity/home-lab]]
 
-Related: [[Index/index]], [[famfi/cybersecurity-outline]]
+Related: [[Index/index]]
 ```
 
 Field rules:

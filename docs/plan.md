@@ -394,5 +394,3 @@ the standalone build described above.
     loaded as a static page, and confirm the Node sidecar process
     launches and exits cleanly on both Windows and Linux before wiring
     in real functionality.
-
-Related: [[famfi/cybersecurity-outline]]

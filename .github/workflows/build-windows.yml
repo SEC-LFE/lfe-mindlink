@@ -1,0 +1,47 @@
+name: Build Windows installer
+
+# Builds the desktop app on an actual Windows runner, so the native
+# better-sqlite3 addon and the pkg-packaged engine sidecar are compiled for
+# Windows natively (no cross-compilation from Linux/WSL, which the engine's
+# packaging script warns is unreliable for native addons).
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: windows-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: windows-cargo-
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build installer
+        run: npm run tauri:build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lfe-mindlink-windows
+          path: |
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error

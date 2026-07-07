@@ -4451,9 +4451,13 @@ bootRootChip();
 // Last-used face persists.
 setMode(localStorage.getItem("vm-mode") ?? "zen");
 refresh();
-setInterval(() => { if (!document.hidden) refresh(); }, 15000);
+// Unconditional: the Tauri/WebKitGTK window's document.hidden can get stuck
+// true from launch (Page Visibility API tied to OS occlusion signals that
+// don't always fire for embedded webviews), which would otherwise leave the
+// "engine offline" banner from the first, too-early poll never retried.
+setInterval(refresh, 15000);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) { refresh(); requestCloudFrame(); }
+  if (!document.hidden) requestCloudFrame();
 });
 </script>
 
