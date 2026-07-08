@@ -24,11 +24,20 @@ const targetArg = process.argv.includes("--target")
 
 // Map to pkg targets and the Rust target-triple suffix Tauri expects on
 // sidecar binaries (tauri.conf.json bundle.externalBin).
+//
+// The pkg Node major MUST match the Node that built better_sqlite3.node (that
+// native addon ships next to the executable and is loaded via dlopen at
+// runtime). npm install builds/downloads the addon for the *host* Node, so the
+// pkg runtime is pinned to the host's Node major here — hardcoding it (e.g.
+// node22 while the host runs node24) yields an ERR_DLOPEN_FAILED
+// NODE_MODULE_VERSION mismatch that crashes the engine on first DB open.
+const nodeMajor = process.versions.node.split(".")[0];
+const nodeTag = `node${nodeMajor}`;
 const PLATFORMS = {
-  "linux-x64": { pkg: "node22-linux-x64", triple: "x86_64-unknown-linux-gnu", ext: "" },
-  "win32-x64": { pkg: "node22-win-x64", triple: "x86_64-pc-windows-msvc", ext: ".exe" },
-  "darwin-x64": { pkg: "node22-macos-x64", triple: "x86_64-apple-darwin", ext: "" },
-  "darwin-arm64": { pkg: "node22-macos-arm64", triple: "aarch64-apple-darwin", ext: "" },
+  "linux-x64": { pkg: `${nodeTag}-linux-x64`, triple: "x86_64-unknown-linux-gnu", ext: "" },
+  "win32-x64": { pkg: `${nodeTag}-win-x64`, triple: "x86_64-pc-windows-msvc", ext: ".exe" },
+  "darwin-x64": { pkg: `${nodeTag}-macos-x64`, triple: "x86_64-apple-darwin", ext: "" },
+  "darwin-arm64": { pkg: `${nodeTag}-macos-arm64`, triple: "aarch64-apple-darwin", ext: "" },
 };
 const hostKey = `${process.platform}-${process.arch}`;
 const key = targetArg === "win" ? "win32-x64" : targetArg === "linux" ? "linux-x64" : hostKey;
