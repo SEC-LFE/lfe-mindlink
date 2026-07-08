@@ -32,6 +32,7 @@ import {
   listFolders,
   listAllFolders,
   listFolderEntries,
+  scanHiddenCandidates,
   parseNote,
   normalizeTags,
   extractWikilinks,
@@ -136,6 +137,40 @@ export class Engine {
     this.db.close();
   }
 
+  // ---------------------------------------------------------------- folders
+
+  /**
+   * Folders hidden vault-wide (shared via .mindlink/settings.json — travels
+   * with the vault, unlike the interface's local-only additions).
+   */
+  setHiddenFolders(list) {
+    this.settings.hiddenFolders = Array.isArray(list) ? list.filter((p) => typeof p === "string") : [];
+    saveSettings(this.vaultPath, this.settings);
+    return this.settings.hiddenFolders;
+  }
+
+  /**
+   * Dot-folders explicitly un-hidden via "reveal system folders" — once
+   * revealed, their notes are indexed like any other folder (recursive:
+   * revealing a folder reveals its whole subtree, see vault.js isRevealed).
+   */
+  setRevealedFolders(list) {
+    this.settings.revealedFolders = Array.isArray(list) ? list.filter((p) => typeof p === "string") : [];
+    saveSettings(this.vaultPath, this.settings);
+    this.sync(); // pick newly-revealed folders' notes up into the index immediately
+    return this.settings.revealedFolders;
+  }
+
+  /**
+   * Explicit, opt-in scan for folders normally invisible to the vault walk
+   * (dot-folders, plus real Windows-hidden folders) — candidates the user
+   * can choose to reveal. Never run implicitly; the interface calls this
+   * only when the user opens the "reveal system folders" picker.
+   */
+  listHiddenCandidates() {
+    return scanHiddenCandidates(this.vaultPath);
+  }
+
   // ---------------------------------------------------------------- link groups
 
   /**
@@ -237,9 +272,10 @@ export class Engine {
 
   #reconcile() {
     const groupsCfg = this.groupsConfig();
+    const revealed = new Set(this.settings.revealedFolders ?? []);
     const files = [];
     const parsed = [];
-    for (const p of listMarkdownFiles(this.vaultPath)) {
+    for (const p of listMarkdownFiles(this.vaultPath, { revealed })) {
       // At filesystem scale, files can be unreadable or vanish mid-walk —
       // skip them rather than aborting the whole sync.
       try {
@@ -422,9 +458,15 @@ export class Engine {
    * Notes whose metadata (path/title/tags) may appear in AI prompt context.
    * ai-restricted groups (private/hidden traits) never show up passively —
    * only editNote with explicit consent ever sends their content anywhere.
+   * Notes under a vault-level hidden folder get the same treatment: hiding
+   * a folder is "as hidden as" the hidden-trait groups (only vault-level
+   * hides are enforceable server-side; the interface's local-only hides are
+   * a display-only concern, see /api/folders/hidden).
    */
   #aiVisibleNotes(cfg = this.groupsConfig()) {
-    return this.listNotes().filter((n) => !isAiRestricted(cfg, n.group));
+    const hidden = this.settings.hiddenFolders ?? [];
+    const underHiddenFolder = (p) => hidden.some((f) => p === f || p.startsWith(`${f}/`));
+    return this.listNotes().filter((n) => !isAiRestricted(cfg, n.group) && !underHiddenFolder(n.path));
   }
 
   /**
@@ -1232,12 +1274,16 @@ export class Engine {
       )
       .all();
     const pending = this.listApprovals("pending");
+    const revealed = new Set(this.settings.revealedFolders ?? []);
     return {
       notes,
       links,
       pending,
       groups: serializeGroups(this.groupsConfig()),
       counts: { notes: notes.length, links: links.length, pending: pending.length },
+      folders: listAllFolders(this.vaultPath, { revealed }).filter((f) => f !== ""),
+      hiddenFolders: this.settings.hiddenFolders ?? [],
+      revealedFolders: this.settings.revealedFolders ?? [],
     };
   }
 

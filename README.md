@@ -63,7 +63,7 @@ node engine/src/cli.js serve ./vault
 # open http://127.0.0.1:7440
 ```
 
-The interface has **two faces, one keystroke apart** (`w` toggles; last choice remembered). It opens as the **immersive cloud**: the whole vault as a 3D field of depth-faded dots and threads (hand-rolled canvas renderer, zero libraries, inspired by aicodingdictionary.com) — drag to rotate, scroll to zoom, click a note for a definition-style card with its excerpt, tags, and links (link rows refocus the cloud), with floating corner controls for search, pending approvals, chat, and the workbench. The **workbench** face is the dense daily-driver: a collapsible explorer sidebar (full-text search, folder tree, tag filters), a center stage with graph / reader / settings tabs (the graph stage hosts the same 3D cloud), a chat + approvals dock, and a status bar. A command palette (`Ctrl/⌘K`) jumps to any note or runs any action from either face. Single-key shortcuts when not typing: `w` cloud⇄workbench, `g` graph, `r` reader, `s` settings, `c` chat, `a` approvals, `/` search, `e` explorer, `?` cheatsheet. The reader shows editable tags, the note's link group, and a **linked from** backlinks section. The previous graph-first UI is preserved at [`interface/classic.html`](interface/classic.html) (same engine, same endpoints).
+The interface has **two faces, one keystroke apart** (`w` toggles; last choice remembered). It opens as the **immersive cloud**: the whole vault as a 3D field of depth-faded dots and threads (hand-rolled canvas renderer, zero libraries, inspired by aicodingdictionary.com) — drag to rotate, scroll to zoom, click a note for a definition-style card with its excerpt, tags, and links (link rows refocus the cloud), with floating corner controls for search, pending approvals, chat, and the workbench. The **workbench** face is the dense daily-driver: a collapsible explorer sidebar (full-text search, folder tree, tag and link-group filter chips, right-click a folder to filter or hide it — see "Filtering & hiding folders" below), a center stage with graph / reader / settings tabs (the graph stage hosts the same 3D cloud), a chat + approvals dock, and a status bar. A command palette (`Ctrl/⌘K`) jumps to any note or runs any action from either face. Single-key shortcuts when not typing: `w` cloud⇄workbench, `g` graph, `r` reader, `s` settings, `c` chat, `a` approvals, `/` search, `e` explorer, `?` cheatsheet. The reader shows editable tags, the note's link group, and a **linked from** backlinks section. The previous graph-first UI is preserved at [`interface/classic.html`](interface/classic.html) (same engine, same endpoints).
 
 Graph, chat, and the approvals tab all use the live engine (`/api/graph`, `/api/chat`, `/api/approvals/...`). Pending drafts appear as dashed amber dots in the cloud (clicking one opens the approvals queue), and every approval card has a **View** button that renders the full draft content before you decide.
 
@@ -81,6 +81,40 @@ Create `linkmap.md` at the vault root (`mindlink linkmap <vault>` writes a templ
 ```
 
 On **every sync** — including the interface's background refresh, so edits made in Obsidian get linked within seconds — the first mention of each word becomes an inline `[[link|word]]`. Completely deterministic: no AI adapter is touched, no API key needed. One link per target per note; notes that already link the target are left alone (which also makes it idempotent — steady state writes nothing). Rules pointing at nonexistent notes are skipped and flagged by `mindlink linkmap`. The linkmap file itself is a normal note you can edit from Obsidian or the interface's raw editor.
+
+## Filtering & hiding folders
+
+Interface-only (no CLI command yet — see `docs/CLI.md`'s `config` note for
+what's read-only from the command line). Two independent tools, both live in
+the explorer sidebar:
+
+**Filtering** narrows what's currently shown — folder (any depth, recursive
+subtree match), tag, and link-group, combinable across the three dimensions
+and shared across the explorer, search, and the 3D graph (dimmed, not
+removed, in the graph — same as clicking a legend section). Click a tag or
+group chip, or right-click a folder row → **Filter to this folder**, to set
+one; a dismissible chip bar above the tree shows what's active, with a
+**clear all**. Session-only — reloading resets it, same as everything else
+filter-related.
+
+**Hiding** is a stronger, persisted "I never want to see this" for a
+folder — full suppression from the explorer, search, graph, *and* AI
+context, recursive (hides the whole subtree), gated by the topbar's
+**hidden** button which reveals everything hidden (folders and
+hidden-trait link groups together) for the session. Right-click a folder →
+**Hide this folder**, or manage the full list from Settings → "hidden
+folders" (which also un-hides). Two lists combine: one shared via the
+vault's `.mindlink/settings.json` (travels with the vault) and one
+local-only in this browser (`vm-hidden-folders-local`, purely additive —
+personal declutter that never leaves the device).
+
+**Revealing system folders** is the opposite direction: dot-folders (and,
+on Windows, real attribute-hidden folders) are invisible to *every* walk by
+default — not shown, not indexed, don't count as notes at all — unless you
+explicitly ask. Settings → "system / hidden folders" → **Scan for hidden
+folders** lists the candidates; clicking one indexes it like any other
+folder from then on (click again to un-reveal). `.git`, `node_modules`, and
+OS junk are never revealable, on either platform.
 
 ## AI providers & settings
 

@@ -8,6 +8,11 @@ import path from "node:path";
 const SETTINGS_FILE = "settings.json";
 
 export const SETTING_KEYS = ["provider", "ollamaHost", "ollamaModel", "claudeModel"];
+// Folder lists, vault-relative paths ("" = root). Separate from SETTING_KEYS
+// because they're arrays, not strings, and are written by dedicated
+// endpoints (/api/folders/hidden, /api/folders/revealed) rather than the
+// generic POST /api/settings patch.
+export const ARRAY_SETTING_KEYS = ["hiddenFolders", "revealedFolders"];
 export const PROVIDERS = ["claude", "ollama", "mock"];
 
 export function defaultSettings() {
@@ -18,11 +23,23 @@ export function defaultSettings() {
     ollamaHost: process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434",
     ollamaModel: process.env.OLLAMA_MODEL ?? "llama3.1",
     claudeModel: "claude-sonnet-4-6",
+    // Folders hidden vault-wide (shared via settings.json, travels with the
+    // vault). The interface unions this with its own local-only hides.
+    hiddenFolders: [],
+    // Dot-folders explicitly un-hidden ("reveal system folders") — once
+    // revealed, their notes are indexed like any other folder.
+    revealedFolders: [],
   };
 }
 
 function settingsPath(vaultPath) {
   return path.join(vaultPath, ".mindlink", SETTINGS_FILE);
+}
+
+function cleanFolderList(list) {
+  return Array.isArray(list)
+    ? [...new Set(list.filter((p) => typeof p === "string").map((p) => p.replace(/^\/+|\/+$/g, "")))].sort()
+    : [];
 }
 
 export function loadSettings(vaultPath) {
@@ -32,6 +49,9 @@ export function loadSettings(vaultPath) {
     const merged = { ...defaults };
     for (const key of SETTING_KEYS) {
       if (typeof raw[key] === "string" && raw[key].trim()) merged[key] = raw[key].trim();
+    }
+    for (const key of ARRAY_SETTING_KEYS) {
+      if (raw[key] !== undefined) merged[key] = cleanFolderList(raw[key]);
     }
     return merged;
   } catch {
@@ -44,6 +64,7 @@ export function saveSettings(vaultPath, settings) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const out = {};
   for (const key of SETTING_KEYS) if (settings[key] !== undefined) out[key] = settings[key];
+  for (const key of ARRAY_SETTING_KEYS) out[key] = cleanFolderList(settings[key]);
   fs.writeFileSync(file, JSON.stringify(out, null, 2) + "\n", "utf-8");
   return out;
 }

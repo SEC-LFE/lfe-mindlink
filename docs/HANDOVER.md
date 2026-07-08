@@ -122,7 +122,11 @@ different existing vault folder live (the Engine instance is swapped; refuses
 nonexistent paths — creating vaults stays a deliberate act via start.sh/init).
 Theme (dark/light + four accent presets) is interface-local in localStorage,
 not an engine setting, since it's per-screen not per-vault; dark stays the
-default per plan Section 8.2. All verified headlessly: theme applies and
+default per plan Section 8.2. *(Correction, added 2026-07-08 while updating
+this doc set: the code's actual default is now `light`/`ink`, not
+`dark`/`teal` — see §7's open item. Left this sentence as originally
+written rather than editing history; treat §7 as the current truth.)* All
+verified headlessly: theme applies and
 survives reload, provider save round-trips, vault switch re-renders the graph
 from the new vault, bad vault path correctly refused.
 
@@ -247,7 +251,89 @@ or pushing it anywhere:
    / `vault/` / `docs/` split matches `plan.md` and there's no duplicated
    logic to consolidate.
 
-## 7. Quick orientation for a new session
+## 7. Update — 2026-07-08: folder filtering & hiding
+
+Added on top of the phase-complete build in a follow-up session, requested
+as "add a filter that hides some folders and filters work by tag/folder, and
+any other way to filter possible." Scoped via an interview (the `/grill-me`
+skill) before building — the design tree and every resolved decision live in
+that session's transcript; this is the settled outcome, not the negotiation.
+
+**Two independent mechanisms, not one feature:**
+
+1. **Hidden folders** — a persisted "never show this folder" list, full
+   suppression (explorer, search, graph, AI context), recursive, gated by
+   the *same* topbar reveal toggle hidden-trait link groups already used.
+   Two lists combine: vault-level (`hiddenFolders` in
+   `.mindlink/settings.json`, shared) union a browser-local list
+   (`vm-hidden-folders-local`, purely additive, never synced). Set via
+   right-click → "Hide this folder" in the explorer tree, or the Settings
+   panel's "hidden folders" section (which is also the only way to un-hide,
+   since a hidden folder disappears from the tree).
+2. **Unified active filter** — folder (any depth, recursive subtree match),
+   tag, and link-group, single-select per dimension today but modeled as
+   arrays internally so multi-select is a small follow-up, not a rewrite.
+   One shared state (`state.filter` in `interface/index.html`) now drives
+   the explorer, search, *and* the 3D graph (previously three independent,
+   occasionally-disagreeing filters: `activeTagFilter`, `cloud.sectionFilter`
+   which only handled top-level folders, and no filter at all in search).
+   Session-only, resets on reload — deliberately not persisted, unlike the
+   hidden-folders list.
+
+A third, related capability rode along because the hidden-folder feature
+needed it to be coherent: **revealing system folders**. Dot-folders (and,
+on Windows, real attribute-hidden folders — checked via `dir /a:h`, since
+Windows hidden-ness isn't the dot-prefix convention) were previously
+invisible to *every* vault walk, hardcoded, with no way back in. `vault.js`'s
+`SKIP_DIRS` split into `HARD_SKIP_DIRS` (`.git`, `node_modules`, OS junk —
+never indexable, not even via reveal) and a revealable tier (everything
+else dot-prefixed); `scanHiddenCandidates()` is a new, explicit, opt-in scan
+(never run on the normal indexing path) that finds candidates for the
+Settings panel's "Scan for hidden folders" picker. Revealing a folder adds
+it to `revealedFolders` (settings.json) and re-syncs immediately, so its
+notes become live like any other folder.
+
+**Backend** (`engine/src/core/`): `vault.js` (tiered skip dirs, `revealed`
+param threaded through `listFolders`/`listAllFolders`/`listMarkdownFiles`/
+`listFolderEntries`, `scanHiddenCandidates`), `settings.js` (new
+`ARRAY_SETTING_KEYS`, separate from the string `SETTING_KEYS` the CLI's
+`config` command sets), `engine.js` (`setHiddenFolders`/
+`setRevealedFolders`/`listHiddenCandidates`, `getGraph()` now also returns
+`folders`/`hiddenFolders`/`revealedFolders`, `#aiVisibleNotes` now also
+excludes vault-level-hidden folders so the AI genuinely never sees them —
+browser-local hides can't be enforced server-side, that's an inherent,
+accepted consequence of them being local-only). Three new routes in
+`server.js`: `POST /api/folders/hidden`, `POST /api/folders/revealed`,
+`GET /api/folders/hidden-candidates` — see `docs/API.md`.
+
+**Frontend** (`interface/index.html`, still the single-file vanilla-JS
+build, no new dependencies): unified `state.filter`, a minimal
+from-scratch context-menu component (right-click on a folder row), a new
+group chip row next to the existing tag chips, a dismissible filter-bar
+above the explorer tree, and two new Settings-panel sections ("hidden
+folders", "system / hidden folders").
+
+**Verification:** backend endpoints curl-tested directly (hide, reveal,
+scan, persistence round-trip through `.mindlink/settings.json`) against a
+throwaway test vault (not the real `./vault`), then the full UI flow driven
+with Playwright against the project's already-cached Chromium build
+(`~/.cache/ms-playwright/chromium-1223`) — right-click menu, filter-to-folder,
+clear filter, hide, reveal-via-topbar-toggle, Settings panel un-hide, scan,
+reveal-a-dot-folder-and-see-it-indexed. **The Playwright run caught a real
+bug**: the context menu's outside-click-to-dismiss handler fired on *any*
+`mousedown`, including on its own buttons, closing the menu before the
+button's `click` handler could run — every context-menu action was silently
+swallowed. Fixed (the dismiss handler now ignores mousedowns that target
+something inside the menu) and re-verified end to end.
+
+**Open item surfaced while updating this doc set, not caused by today's
+work:** `plan.md` §8.2 specifies a dark-background/teal-accent default
+theme; the actual code default (`interface/index.html`'s `theme` object) is
+`light`/`ink`. Documented as the real current behavior in `DATA.md` §7
+rather than silently changed either direction — worth a decision from the
+project owner (intentional pivot from the plan, or an unnoticed drift).
+
+## 8. Quick orientation for a new session
 
 - Read `docs/plan.md` first (source of truth), then this file, then
   `README.md` for exact run commands. Full reference docs now exist:

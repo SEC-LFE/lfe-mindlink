@@ -12,14 +12,27 @@ your entire home directory (the vault root is just a path; `start.sh <path>`,
 folders are the organizational unit the AI picks from when placing a new note
 (seed layout: `Projects/`, `Concepts/`, `Cybersecurity/`, `AI/`, `Index/`).
 
-Skipped everywhere (listing, sync, ingestion walks, folder indexing) — the
-`SKIP_DIRS` set in `vault.js`: `.mindlink/`, `.obsidian/`, `.git/`,
-`node_modules/`, any dot-directory, Linux system dirs (`proc`, `sys`, `dev`,
-`run`, `boot`, `lost+found`, `snap`), build noise (`__pycache__`, `venv`,
-`target`, `dist`), and Windows-side junk (`System Volume Information`,
-`$RECYCLE.BIN`). These are matched by name at any depth. Unreadable
-(permission-denied) directories and files that vanish mid-walk are skipped
-silently — a filesystem-scale walk must never abort on one bad entry.
+Skipped everywhere (listing, sync, ingestion walks, folder indexing) —
+two tiers in `vault.js`:
+
+- **`HARD_SKIP_DIRS`** — never indexable, not even via reveal: `.mindlink/`,
+  `.vaultmind/`, `.git/`, `node_modules/`, Linux system dirs (`proc`, `sys`,
+  `dev`, `run`, `boot`, `lost+found`, `snap`), build noise (`__pycache__`,
+  `venv`, `target`, `dist`), and Windows-side junk (`System Volume
+  Information`, `$RECYCLE.BIN`).
+- **Dot-directories** (any name starting with `.`, e.g. `.obsidian`,
+  `.archive`) and, on Windows, folders carrying the real hidden file
+  attribute (checked via `dir /a:h`, never the dot-prefix convention) — both
+  skipped by default but **revealable**: an explicit, opt-in scan
+  (`scanHiddenCandidates()`, never run implicitly) lists them as candidates,
+  and adding a folder to `revealedFolders` (see §5) makes its notes indexed
+  like any other folder from then on. See §7's "hidden folders" note for the
+  interface-visibility counterpart (a *different* concept: hiding an
+  already-indexed folder from view, vs. revealing a normally-unindexed one).
+
+These are matched by name at any depth. Unreadable (permission-denied)
+directories and files that vanish mid-walk are skipped silently — a
+filesystem-scale walk must never abort on one bad entry.
 
 ```
 vault/
@@ -197,20 +210,40 @@ transformers.js cache directory after the first download.
 ## 5. Per-vault settings (`.mindlink/settings.json`)
 
 Written by `Engine.updateSettings()` (Settings panel / `mindlink config` /
-`POST /api/settings`). Absent until the user first changes something — until
-then, env vars are the defaults.
+`POST /api/settings`) for the four string keys, and by
+`Engine.setHiddenFolders()`/`setRevealedFolders()` (Settings panel's
+"hidden folders" / "system folders" sections, or `POST
+/api/folders/hidden`/`revealed`) for the two folder-path arrays. Absent
+until the user first changes something — until then, env vars are the
+defaults and the arrays are empty.
 
 ```json
 {
   "provider": "ollama",
   "ollamaHost": "http://127.0.0.1:11434",
   "ollamaModel": "llama3.1",
-  "claudeModel": "claude-sonnet-4-6"
+  "claudeModel": "claude-sonnet-4-6",
+  "hiddenFolders": ["Journal/private-scratch"],
+  "revealedFolders": [".archive"]
 }
 ```
 
-Only these four keys are read; unknown keys are ignored on load and dropped
-on save. **No secrets** — `ANTHROPIC_API_KEY` lives in `.env` only.
+- `provider`/`ollamaHost`/`ollamaModel`/`claudeModel` — strings, settable via
+  `mindlink config <vault> <key> <value>`.
+- `hiddenFolders` — vault-relative folder paths (recursive: a hidden
+  folder's whole subtree goes with it) hidden from the explorer, search,
+  graph, and AI context everywhere this vault is opened — the *shared* half
+  of hiding; the interface unions it with a browser-local list (see §7) that
+  never touches this file. **Not settable via `mindlink config`** (it's not
+  a string) — currently interface/API only (right-click a folder → "Hide
+  this folder", or the Settings panel's "hidden folders" section).
+- `revealedFolders` — vault-relative paths of normally-invisible dot/system
+  folders explicitly opted back into indexing (see §1). Same caveat: no CLI
+  command sets this yet, only the Settings panel's "Scan for hidden
+  folders" or `POST /api/folders/revealed`.
+
+Unknown keys are ignored on load and dropped on save. **No secrets** —
+`ANTHROPIC_API_KEY` lives in `.env` only.
 
 ## 6. Environment variables
 
@@ -232,10 +265,30 @@ the first time the engine opens that vault.
 
 | Key | Values |
 |---|---|
-| `vm-theme` | `dark` (default) \| `light` |
-| `vm-accent` | `teal` (default) \| `amber` \| `violet` \| `blue` |
+| `vm-theme` | `dark` \| `deep` (deep field) \| `light` (paper, **current actual default** — see note below) |
+| `vm-accent` | `ink` (**current actual default**) \| `violet` \| `red` \| `green` \| `teal` \| `yellow` \| `blue` |
 | `vm-root-device` | saved path of vault root choice 1 ("device root"; defaults to the server's home dir) |
 | `vm-root-vault` | saved path of vault root choice 2 ("personal vault"; defaults to the launch vault) |
+| `vm-hidden-folders-local` | JSON array of vault-relative folder paths hidden on this browser/device only — additive on top of the vault's shared `hiddenFolders` (§5); see the folder-hiding note below. |
 
 Deliberately not engine settings: they're per-screen preferences and must
 work with the engine offline.
+
+**Known doc/implementation drift, not yet reconciled:** `plan.md` §8.2
+specifies dark background + a desaturated teal accent as the intended
+default look. The code's actual default (`theme.js` in `interface/index.html`)
+is `light`/`ink` (paper theme, ink accent) — first-run users see paper, not
+dark, until they change it. Flagging rather than silently changing either
+side; see `HANDOVER.md` for the open-item entry.
+
+### Hidden folders are two independent lists, not one
+
+"Hidden" folders come from **two separate sources**, unioned at render time
+(never merged on disk): the vault-level `hiddenFolders` array in
+`.mindlink/settings.json` (§5 — shared, travels with the vault) and this
+browser's own `vm-hidden-folders-local` (this table — never leaves the
+device, invisible to `mindlink config` or the HTTP API). Both are recursive
+(hiding a folder hides its whole subtree) and both are suppressed the same
+way: excluded from the explorer/search/graph/AI context until the topbar's
+"hidden" toggle reveals everything hidden for the session (folders and
+hidden-trait link groups together, session-only, never persisted).

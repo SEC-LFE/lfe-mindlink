@@ -2,14 +2,14 @@
 // (see schema.sql header and plan Section 7 "metadata drift").
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import matter from "gray-matter";
 
-// The vault root may be as small as one folder or as large as the whole
-// filesystem, so walks must survive anything: system/noise dirs are skipped
-// by name, and unreadable dirs (permissions, vanished mid-walk) are skipped
-// silently instead of aborting the walk.
-export const SKIP_DIRS = new Set([
-  ".mindlink", ".vaultmind", ".obsidian", ".git", "node_modules",
+// Never indexable/revealable, regardless of the "reveal hidden folders"
+// toggle — this is noise or outright dangerous to treat as vault content,
+// not a hidden folder a user might legitimately want to un-hide.
+export const HARD_SKIP_DIRS = new Set([
+  ".mindlink", ".vaultmind", ".git", "node_modules",
   // Linux system dirs (matter when the vault root is / or similar)
   "proc", "sys", "dev", "run", "boot", "lost+found", "snap",
   // build/dependency noise
@@ -18,8 +18,56 @@ export const SKIP_DIRS = new Set([
   "System Volume Information", "$RECYCLE.BIN",
 ]);
 
-function skippable(entry) {
-  return SKIP_DIRS.has(entry.name) || entry.name.startsWith(".");
+// Kept for any external importers expecting the old name.
+export const SKIP_DIRS = HARD_SKIP_DIRS;
+
+function isDotName(name) {
+  return name.startsWith(".");
+}
+
+// Per-directory cache of Windows hidden-attribute entry names. Only ever
+// populated by the explicit "scan for hidden folders" pass (see
+// scanHiddenCandidates below) — never on the default walk, which stays a
+// cheap, shell-out-free filename check on every platform.
+const winHiddenCache = new Map();
+
+function winHiddenNames(dir) {
+  if (process.platform !== "win32") return new Set();
+  if (winHiddenCache.has(dir)) return winHiddenCache.get(dir);
+  let names = new Set();
+  try {
+    const out = execFileSync("cmd.exe", ["/c", "dir", "/a:h", "/b", dir], {
+      encoding: "utf-8",
+      windowsHide: true,
+    });
+    names = new Set(out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean));
+  } catch {
+    // No hidden entries, or the dir vanished/unreadable — treat as none.
+  }
+  winHiddenCache.set(dir, names);
+  return names;
+}
+
+/**
+ * A folder is "revealed" if it (or an ancestor) is in the revealed set —
+ * hiding/revealing is recursive, so once a folder is revealed its whole
+ * subtree is walked normally.
+ */
+function isRevealed(rel, revealed) {
+  if (!revealed || !revealed.size) return false;
+  let cur = rel;
+  while (true) {
+    if (revealed.has(cur)) return true;
+    const i = cur.lastIndexOf("/");
+    if (i < 0) return cur === "" ? false : revealed.has("");
+    cur = cur.slice(0, i);
+  }
+}
+
+function skippable(entry, childRel, revealed) {
+  if (HARD_SKIP_DIRS.has(entry.name)) return true;
+  if (isRevealed(childRel, revealed)) return false;
+  return isDotName(entry.name);
 }
 
 /** readdir that treats unreadable/vanished directories as empty. */
@@ -31,40 +79,46 @@ export function safeReaddir(dir) {
   }
 }
 
-/** Recursively list all .md files under the vault, as vault-relative paths. */
-export function listMarkdownFiles(vaultPath) {
+/**
+ * Recursively list all .md files under the vault, as vault-relative paths.
+ * `revealed` (Set of vault-relative folder paths, "" = root) opts specific
+ * dot-folders back into indexing — see settings.js `revealedFolders`.
+ */
+export function listMarkdownFiles(vaultPath, { revealed } = {}) {
   const out = [];
-  const walk = (dir) => {
+  const walk = (dir, rel) => {
     for (const entry of safeReaddir(dir)) {
       if (entry.isDirectory()) {
-        if (!skippable(entry)) walk(path.join(dir, entry.name));
+        const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+        if (!skippable(entry, childRel, revealed)) walk(path.join(dir, entry.name), childRel);
       } else if (entry.isFile() && entry.name.endsWith(".md")) {
         out.push(path.relative(vaultPath, path.join(dir, entry.name)).split(path.sep).join("/"));
       }
     }
   };
-  walk(vaultPath);
+  walk(vaultPath, "");
   return out.sort();
 }
 
 /** Top-level folders of the vault (candidate homes for new notes). */
-export function listFolders(vaultPath) {
+export function listFolders(vaultPath, { revealed } = {}) {
   return safeReaddir(vaultPath)
-    .filter((e) => e.isDirectory() && !skippable(e))
+    .filter((e) => e.isDirectory() && !skippable(e, e.name, revealed))
     .map((e) => e.name)
     .sort();
 }
 
 /**
  * Every folder under the vault (vault-relative, "" = the root itself),
- * skip rules applied. Used by folder-index generation.
+ * skip rules applied. Used by folder-index generation and the interface's
+ * folder tree / hidden-folders picker.
  */
-export function listAllFolders(vaultPath) {
+export function listAllFolders(vaultPath, { revealed } = {}) {
   const out = [""];
   const walk = (dir, rel) => {
     for (const entry of safeReaddir(dir)) {
-      if (entry.isDirectory() && !skippable(entry)) {
-        const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+      const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory() && !skippable(entry, childRel, revealed)) {
         out.push(childRel);
         walk(path.join(dir, entry.name), childRel);
       }
@@ -78,20 +132,51 @@ export function listAllFolders(vaultPath) {
  * Direct children of one vault folder, split by kind (skip rules applied).
  * rel "" means the vault root.
  */
-export function listFolderEntries(vaultPath, rel) {
+export function listFolderEntries(vaultPath, rel, { revealed } = {}) {
   const abs = rel ? path.join(vaultPath, rel) : vaultPath;
   const dirs = [];
   const mdFiles = [];
   const otherFiles = [];
+  const hereRevealed = isRevealed(rel ?? "", revealed);
   for (const entry of safeReaddir(abs)) {
     if (entry.isDirectory()) {
-      if (!skippable(entry)) dirs.push(entry.name);
-    } else if (entry.isFile() && !entry.name.startsWith(".")) {
+      const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+      if (!skippable(entry, childRel, revealed)) dirs.push(entry.name);
+    } else if (entry.isFile() && (hereRevealed || !entry.name.startsWith("."))) {
       (entry.name.endsWith(".md") ? mdFiles : otherFiles).push(entry.name);
     }
   }
   dirs.sort(); mdFiles.sort(); otherFiles.sort();
   return { dirs, mdFiles, otherFiles };
+}
+
+/**
+ * Explicit, opt-in scan for folders normally hidden from the vault walk —
+ * dot-folders everywhere, plus (on Windows) folders carrying the real
+ * hidden file attribute even without a dot prefix. Never called during
+ * normal sync/indexing: only by the "reveal hidden folders" UI action,
+ * since the Windows attribute check shells out per directory.
+ */
+export function scanHiddenCandidates(vaultPath) {
+  const out = [];
+  const walk = (dir, rel) => {
+    const winHidden = winHiddenNames(dir);
+    for (const entry of safeReaddir(dir)) {
+      if (!entry.isDirectory() || HARD_SKIP_DIRS.has(entry.name)) continue;
+      const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+      if (isDotName(entry.name) || winHidden.has(entry.name)) {
+        out.push(childRel);
+        // Hidden folders can contain their own subfolders; surface the
+        // whole subtree as candidates too (revealing one need not reveal
+        // nested siblings the user didn't ask for).
+        walk(path.join(dir, entry.name), childRel);
+      } else {
+        walk(path.join(dir, entry.name), childRel);
+      }
+    }
+  };
+  walk(vaultPath, "");
+  return out.sort();
 }
 
 /**

@@ -93,6 +93,17 @@ export function startServer(vaultPath, { port = 7440, host = "127.0.0.1" } = {})
       if (route === "GET /api/graph") {
         return json(res, 200, engine.getGraph());
       }
+      if (route === "POST /api/folders/hidden") {
+        const { hiddenFolders } = await readBody(req);
+        return json(res, 200, { hiddenFolders: engine.setHiddenFolders(hiddenFolders) });
+      }
+      if (route === "POST /api/folders/revealed") {
+        const { revealedFolders } = await readBody(req);
+        return json(res, 200, { revealedFolders: engine.setRevealedFolders(revealedFolders) });
+      }
+      if (route === "GET /api/folders/hidden-candidates") {
+        return json(res, 200, { candidates: engine.listHiddenCandidates() });
+      }
       if (route === "GET /api/approvals") {
         return json(res, 200, engine.listApprovals());
       }

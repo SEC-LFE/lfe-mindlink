@@ -87,6 +87,14 @@ $ node engine/src/cli.js config ./vault provider ollama
 Set provider = ollama (saved to .mindlink/settings.json)
 ```
 
+The no-args listing also prints `hiddenFolders` and `revealedFolders` (the
+folders hidden from view / revealed from the normally-invisible dot-folder
+set — see `DATA.md` §5) — **read-only here**: they're arrays, not strings,
+so `config <vault> hiddenFolders …` errors rather than setting anything.
+Manage them from the interface's Settings panel ("hidden folders" / "system
+folders" sections) or directly via `POST /api/folders/hidden` /
+`POST /api/folders/revealed` (`API.md`).
+
 ---
 
 ## Creating notes (queued for approval)

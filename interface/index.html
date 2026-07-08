@@ -378,6 +378,58 @@
     background: var(--accent-glow);
   }
   .tag-bar .tag-chip .n{ color: var(--text-faint); margin-left: 4px; }
+  .tag-bar .grp-chip{ text-transform: lowercase; }
+
+  .tree-row.folder.filtered{
+    background: var(--accent-glow);
+    color: var(--accent);
+  }
+
+  .filter-bar{
+    display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+    padding: 6px 6px 8px;
+    border-bottom: 1px solid var(--border-soft);
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .filter-bar .filter-chip{
+    display: inline-flex; align-items: center; gap: 4px;
+    border: 1px solid var(--accent-dim);
+    border-radius: 9px;
+    padding: 1px 4px 1px 8px;
+    font-size: 0.625rem;
+    color: var(--accent);
+    background: var(--accent-glow);
+  }
+  .filter-bar .filter-chip button{
+    border: none; background: transparent; color: inherit;
+    font-size: 0.75rem; line-height: 1; padding: 0 2px; cursor: pointer;
+  }
+  .filter-bar button.subtle{ margin-left: auto; }
+
+  .ctx-menu{
+    position: fixed;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    min-width: 160px;
+    background: var(--panel-raised);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 4px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+  }
+  .ctx-menu button{
+    text-align: left;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.71875rem;
+    padding: 6px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .ctx-menu button:hover{ background: var(--panel); color: var(--text); }
 
   /* ------------------------------------------------ center stage */
   .stage{
@@ -1561,7 +1613,7 @@
     <div class="brand"><span class="dot"></span>LFE MINDLINK</div>
     <div class="path" id="topPath">~/vault/</div>
     <div class="spacer"></div>
-    <button class="ub hiddenbtn" id="hiddenToggle" style="display:none;" aria-pressed="false" title="Hidden-group notes (session-only; resets on relaunch)"></button>
+    <button class="ub hiddenbtn" id="hiddenToggle" style="display:none;" aria-pressed="false" title="Hidden-group notes and hidden folders (session-only; resets on relaunch)"></button>
     <div class="sync" id="syncIndicator" aria-live="polite"><span class="pulse"></span><span id="syncText">connecting…</span></div>
   </header>
 
@@ -1574,12 +1626,15 @@
       <input type="text" id="expSearch" aria-label="Search all note content" placeholder="search vault…  ( / )">
     </div>
     <div class="exp-scroll" id="expScroll">
+      <div class="filter-bar" id="expFilterBar" style="display:none;" role="group" aria-label="Active filters"></div>
       <div id="expResults" style="display:none;"></div>
       <div id="expBrowse">
         <div class="exp-label">notes</div>
         <div id="expTree" role="tree" aria-label="Notes by folder"></div>
         <div class="exp-label" id="expTagsLabel">tags</div>
         <div id="expTags"></div>
+        <div class="exp-label" id="expGroupsLabel">groups</div>
+        <div id="expGroups"></div>
       </div>
     </div>
   </nav>
@@ -1760,8 +1815,33 @@ const state = {
   selected: null, positions: new Map(),
   offlineNotified: false, selectedApprovals: new Set(),
   stage: "graph", dock: "chat", mode: "work",
-  expOpen: null, activeTagFilter: null,
+  expOpen: null,
+  // Unified active filter — shared across explorer, search, and the graph
+  // (see noteMatchesFilter). Session-only, resets on reload.
+  filter: { folder: null, tag: null, group: null },
 };
+
+function clearFilter() {
+  state.filter = { folder: null, tag: null, group: null };
+}
+
+function anyFilterActive() {
+  return state.filter.folder != null || !!state.filter.tag || !!state.filter.group;
+}
+
+/** True if a note (or search hit — same {path, tags, group} shape) matches
+ *  the current unified filter. Folder matching is recursive (a folder
+ *  matches its whole subtree); "" means root-level notes only. */
+function noteMatchesFilter(n) {
+  const f = state.filter;
+  if (f.folder != null) {
+    if (f.folder === "") { if (n.path.includes("/")) return false; }
+    else if (!(n.path === f.folder || n.path.startsWith(f.folder + "/"))) return false;
+  }
+  if (f.tag && !(n.tags ?? []).includes(f.tag)) return false;
+  if (f.group && (n.group ?? "public") !== f.group) return false;
+  return true;
+}
 
 async function api(path, opts) {
   const res = await fetch(API + path, opts);
@@ -1795,16 +1875,49 @@ function groupOfNote(relPath) {
   return (state.rawGraph?.notes ?? []).find((n) => n.path === relPath)?.group ?? "public";
 }
 
-/** state.graph = state.rawGraph minus hidden-group notes (unless revealed). */
+// ------------------------------------------------------------- hidden folders
+// Vault-level hides (.mindlink/settings.json, travels with the vault) union
+// with this device's own local-only additions (localStorage, purely
+// additive — see the "hidden folders" settings panel). Hiding is recursive:
+// a hidden folder's whole subtree goes with it.
+const LOCAL_HIDDEN_KEY = "vm-hidden-folders-local";
+
+function localHiddenFolders() {
+  try {
+    const list = JSON.parse(localStorage.getItem(LOCAL_HIDDEN_KEY) || "[]");
+    return Array.isArray(list) ? list.filter((p) => typeof p === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function setLocalHiddenFolders(list) {
+  localStorage.setItem(LOCAL_HIDDEN_KEY, JSON.stringify([...new Set(list)]));
+}
+
+function allHiddenFolders() {
+  return new Set([...(state.rawGraph?.hiddenFolders ?? []), ...localHiddenFolders()]);
+}
+
+function isUnderHiddenFolder(notePath, hiddenSet) {
+  for (const f of hiddenSet) {
+    if (f && (notePath === f || notePath.startsWith(f + "/"))) return true;
+  }
+  return false;
+}
+
+/** state.graph = state.rawGraph minus hidden-group notes and hidden-folder
+ *  notes (unless revealed) — one shared reveal toggle covers both. */
 function applyHiddenFilter() {
   const raw = state.rawGraph;
   if (!raw) return;
-  const hidden = hiddenGroupSet(raw);
-  const hiddenCount = raw.notes.filter((n) => hidden.has(n.group)).length;
+  const hiddenGroups = hiddenGroupSet(raw);
+  const hiddenFolders = allHiddenFolders();
+  const isHidden = (n) => hiddenGroups.has(n.group) || isUnderHiddenFolder(n.path, hiddenFolders);
+  const hiddenCount = raw.notes.filter(isHidden).length;
   if (showHidden || !hiddenCount) {
     state.graph = raw;
   } else {
-    const visible = new Set(raw.notes.filter((n) => !hidden.has(n.group)).map((n) => n.path));
+    const visible = new Set(raw.notes.filter((n) => !isHidden(n)).map((n) => n.path));
     state.graph = {
       ...raw,
       notes: raw.notes.filter((n) => visible.has(n.path)),
@@ -2008,9 +2121,7 @@ function renderExplorer() {
   rebuildSections(); // explorer dots must match the cloud on first paint
   const notes = (state.graph?.notes ?? []).slice()
     .sort((a, b) => a.path.localeCompare(b.path));
-  const filtered = state.activeTagFilter
-    ? notes.filter((n) => n.tags.includes(state.activeTagFilter))
-    : notes;
+  const filtered = notes.filter(noteMatchesFilter);
 
   if (state.expOpen === null) {
     // first render: expand top-level folders only
@@ -2027,7 +2138,7 @@ function renderExplorer() {
     for (const [key, sub] of folders) {
       const open = state.expOpen.has(key);
       const row = document.createElement("div");
-      row.className = "tree-row folder";
+      row.className = "tree-row folder" + (state.filter.folder === key ? " filtered" : "");
       row.setAttribute("role", "treeitem");
       row.setAttribute("aria-expanded", String(open));
       row.dataset.folder = key;
@@ -2042,6 +2153,19 @@ function renderExplorer() {
       row.appendChild(count);
       row.tabIndex = -1;
       row.addEventListener("click", () => toggleFolder(key));
+      row.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        showContextMenu(e.clientX, e.clientY, [
+          {
+            label: state.filter.folder === key ? "Clear folder filter" : "Filter to this folder",
+            onClick: () => { setFolderFilter(state.filter.folder === key ? null : key); },
+          },
+          {
+            label: "Hide this folder",
+            onClick: () => hideFolder(key),
+          },
+        ]);
+      });
       rows.push(row);
       tree.appendChild(row);
       if (open) emit(sub, depth + 1);
@@ -2065,7 +2189,7 @@ function renderExplorer() {
   if (!rows.length) {
     const none = document.createElement("div");
     none.className = "tree-row none";
-    none.textContent = state.activeTagFilter ? "no notes with this tag" : "no notes yet";
+    none.textContent = anyFilterActive() ? "no notes match the active filter" : "no notes yet";
     tree.appendChild(none);
   } else {
     rows[0].tabIndex = 0; // roving tabindex entry point
@@ -2078,23 +2202,143 @@ function renderExplorer() {
   for (const n of state.graph?.notes ?? [])
     for (const t of n.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
   $("expTagsLabel").style.display = counts.size ? "" : "none";
-  if (state.activeTagFilter && !counts.has(state.activeTagFilter)) state.activeTagFilter = null;
+  if (state.filter.tag && !counts.has(state.filter.tag)) state.filter.tag = null;
   if (counts.size) {
     const bar = document.createElement("div");
     bar.className = "tag-bar";
     const sorted = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     for (const [t, c] of sorted) {
       const chip = document.createElement("span");
-      chip.className = "tag-chip" + (t === state.activeTagFilter ? " active" : "");
+      chip.className = "tag-chip" + (t === state.filter.tag ? " active" : "");
       chip.innerHTML = `#${escHtml(t)}<span class="n">${c}</span>`;
-      chip.setAttribute("aria-pressed", String(t === state.activeTagFilter));
+      chip.setAttribute("aria-pressed", String(t === state.filter.tag));
       act(chip, () => {
-        state.activeTagFilter = state.activeTagFilter === t ? null : t;
+        state.filter.tag = state.filter.tag === t ? null : t;
         renderExplorer();
       });
       bar.appendChild(chip);
     }
     tagWrap.appendChild(bar);
+  }
+
+  // groups (link groups, e.g. public/private/custom) — hidden-trait groups
+  // only appear once revealed (selecting a filter chip must never itself
+  // act as a reveal).
+  const groupLabel = $("expGroupsLabel");
+  const groupWrap = $("expGroups");
+  groupWrap.innerHTML = "";
+  const gcounts = new Map();
+  for (const n of state.graph?.notes ?? [])
+    gcounts.set(n.group ?? "public", (gcounts.get(n.group ?? "public") ?? 0) + 1);
+  groupLabel.style.display = gcounts.size > 1 ? "" : "none";
+  if (state.filter.group && !gcounts.has(state.filter.group)) state.filter.group = null;
+  if (gcounts.size > 1) {
+    const bar = document.createElement("div");
+    bar.className = "tag-bar";
+    const sorted = [...gcounts].sort((a, b) => a[0].localeCompare(b[0]));
+    for (const [g, c] of sorted) {
+      const chip = document.createElement("span");
+      chip.className = "tag-chip grp-chip" + (g === state.filter.group ? " active" : "");
+      chip.innerHTML = `${escHtml(g)}<span class="n">${c}</span>`;
+      chip.setAttribute("aria-pressed", String(g === state.filter.group));
+      act(chip, () => {
+        state.filter.group = state.filter.group === g ? null : g;
+        renderExplorer();
+      });
+      bar.appendChild(chip);
+    }
+    groupWrap.appendChild(bar);
+  }
+
+  renderFilterBar();
+}
+
+/** Small dismissible summary of the active unified filter, shown above the
+ *  tree/search results (both consult state.filter — see noteMatchesFilter). */
+function renderFilterBar() {
+  const bar = $("expFilterBar");
+  bar.innerHTML = "";
+  if (!anyFilterActive()) { bar.style.display = "none"; return; }
+  bar.style.display = "";
+  const chip = (label, onClear) => {
+    const el = document.createElement("span");
+    el.className = "filter-chip";
+    el.innerHTML = `${escHtml(label)}<button type="button" aria-label="clear filter">×</button>`;
+    el.querySelector("button").addEventListener("click", onClear);
+    bar.appendChild(el);
+  };
+  if (state.filter.folder != null) chip(`folder: ${state.filter.folder || "(root)"}/`, () => setFolderFilter(null));
+  if (state.filter.tag) chip(`#${state.filter.tag}`, () => { state.filter.tag = null; renderExplorer(); if ($("expSearch").value) runSearch($("expSearch").value); });
+  if (state.filter.group) chip(`group: ${state.filter.group}`, () => { state.filter.group = null; renderExplorer(); if ($("expSearch").value) runSearch($("expSearch").value); });
+  const clearAll = document.createElement("button");
+  clearAll.type = "button";
+  clearAll.className = "subtle";
+  clearAll.textContent = "clear all";
+  clearAll.addEventListener("click", () => { clearFilter(); renderExplorer(); renderGraph(); if ($("expSearch").value) runSearch($("expSearch").value); });
+  bar.appendChild(clearAll);
+}
+
+function setFolderFilter(key) {
+  state.filter.folder = key;
+  renderExplorer();
+  renderGraph();
+  if ($("expSearch").value) runSearch($("expSearch").value);
+}
+
+/** Minimal floating context menu — one at a time, dismissed on outside
+ *  click/Escape/scroll. Used by the folder tree's right-click actions. */
+function showContextMenu(x, y, items) {
+  document.querySelector(".ctx-menu")?.remove();
+  const menu = document.createElement("div");
+  menu.className = "ctx-menu";
+  menu.style.left = `${x}px`;
+  menu.style.top = `${y}px`;
+  for (const it of items) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = it.label;
+    btn.addEventListener("click", () => { menu.remove(); it.onClick(); });
+    menu.appendChild(btn);
+  }
+  document.body.appendChild(menu);
+  const close = (e) => {
+    if (e.type === "keydown" && e.key !== "Escape") return;
+    if (e.type === "mousedown" && menu.contains(e.target)) return; // let the item's own click fire first
+    menu.remove();
+    document.removeEventListener("mousedown", close);
+    document.removeEventListener("keydown", close);
+    document.removeEventListener("scroll", close, true);
+  };
+  setTimeout(() => {
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    document.addEventListener("scroll", close, true);
+  }, 0);
+}
+
+/** Adds a folder to the vault-level hidden list (shared via
+ *  .mindlink/settings.json) — full suppression, gated by the same reveal
+ *  toggle as hidden-trait groups. */
+async function hideFolder(key) {
+  const current = state.rawGraph?.hiddenFolders ?? [];
+  if (current.includes(key)) return;
+  try {
+    const r = await api("/api/folders/hidden", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hiddenFolders: [...current, key] }),
+    });
+    if (state.rawGraph) state.rawGraph.hiddenFolders = r.hiddenFolders;
+    if (state.filter.folder === key || (state.filter.folder && state.filter.folder.startsWith(key + "/"))) {
+      state.filter.folder = null;
+    }
+    applyHiddenFilter();
+    renderExplorer();
+    renderGraph();
+    if (state.stage === "settings") renderSettings();
+    addMsg("assistant", `${key || "(root)"}/ is now hidden (and everything under it) — reveal it again from Settings → Hidden folders, or the "hidden" toggle in the topbar.`);
+  } catch (err) {
+    addMsg("assistant", "Couldn't hide folder: " + err.message, true);
   }
 }
 
@@ -2140,6 +2384,7 @@ async function runSearch(query) {
   const q = query.trim();
   const results = $("expResults");
   const browse = $("expBrowse");
+  renderFilterBar();
   if (!q) {
     results.style.display = "none";
     browse.style.display = "";
@@ -2153,9 +2398,11 @@ async function runSearch(query) {
   try {
     hits = await api(`/api/search?q=${encodeURIComponent(q)}`);
     if (!showHidden) {
-      const hidden = hiddenGroupSet(state.rawGraph);
-      hits = hits.filter((r) => !hidden.has(r.group ?? "public"));
+      const hiddenGroups = hiddenGroupSet(state.rawGraph);
+      const hiddenFolders = allHiddenFolders();
+      hits = hits.filter((r) => !hiddenGroups.has(r.group ?? "public") && !isUnderHiddenFolder(r.path, hiddenFolders));
     }
+    hits = hits.filter(noteMatchesFilter);
   } catch (err) {
     const row = document.createElement("div");
     row.className = "note-row none";
@@ -2232,8 +2479,10 @@ const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
 const SECTION_COLORS = ["#4500B3", "#EB4347", "#9DD395", "#D3C2FE", "#0F7A6B", "#FFD23F", "#2D3DCF"];
 const cloud = {
   nodes: [], edges: [], degree: new Map(),
+  byId: new Map(),                   // id -> node, for O(1) lookup in emphOf's hot loop
   sectionOf: new Map(),              // top-level folder -> section color
-  sectionFilter: null,               // folder isolated via the legend ("" = root notes)
+  // Folder isolation lives in state.filter.folder (unified filter, shared
+  // with the explorer/search) — the legend just reads/writes it.
   labels: new Map(),                 // id -> label <button>
   proj: new Map(),                   // id -> projected {x,y,r,s,a,n} this frame
   cam: { yaw: -0.6, pitch: 0.16, dist: 640, tx: 0, ty: 0, tz: 0 },
@@ -2353,12 +2602,16 @@ function rebuildSections() {
     (state.graph?.notes ?? []).filter((n) => n.path.includes("/")).map((n) => n.path.split("/")[0])
   )].sort();
   cloud.sectionOf = new Map(folders.map((f, i) => [f, SECTION_COLORS[i % SECTION_COLORS.length]]));
-  if (cloud.sectionFilter != null && cloud.sectionFilter !== "" && !cloud.sectionOf.has(cloud.sectionFilter))
-    cloud.sectionFilter = null;
+  // The folder filter can name any folder, not just a top-level section
+  // (see the explorer tree's "filter to this folder"); only clear it if the
+  // folder itself no longer exists.
+  const allFolders = state.rawGraph?.folders ?? [];
+  if (state.filter.folder && !allFolders.includes(state.filter.folder)) state.filter.folder = null;
 }
 
 /** The legend that makes node colors readable: one row per section
- *  (top-level folder) plus root notes; click isolates that section. */
+ *  (top-level folder) plus root notes; click isolates that section (shared
+ *  state.filter.folder — same filter the explorer/search use). */
 function renderLegend() {
   const wrap = $("cloudLegend");
   wrap.innerHTML = "";
@@ -2373,15 +2626,11 @@ function renderLegend() {
   const mk = (key, dotStyle, label) => {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "ub leg" + (cloud.sectionFilter === key ? " active" : "");
-    b.setAttribute("aria-pressed", String(cloud.sectionFilter === key));
-    b.title = cloud.sectionFilter === key ? `show all sections` : `isolate ${label}/`;
+    b.className = "ub leg" + (state.filter.folder === key ? " active" : "");
+    b.setAttribute("aria-pressed", String(state.filter.folder === key));
+    b.title = state.filter.folder === key ? `show all sections` : `isolate ${label}/`;
     b.innerHTML = `<i style="${dotStyle}" aria-hidden="true"></i>${escHtml(label)}<span class="n">${counts.get(key) || 0}</span>`;
-    b.addEventListener("click", () => {
-      cloud.sectionFilter = cloud.sectionFilter === key ? null : key;
-      renderLegend();
-      requestCloudFrame();
-    });
+    b.addEventListener("click", () => setFolderFilter(state.filter.folder === key ? null : key));
     wrap.appendChild(b);
   };
   for (const [f, c] of cloud.sectionOf) mk(f, `background:${c}`, f);
@@ -2409,6 +2658,7 @@ function renderGraph() {
     for (const target of p.proposed_links) edges.push({ a: "pending:" + p.id, b: target, pending: true });
   }
   cloud.nodes = nodes;
+  cloud.byId = new Map(nodes.map((n) => [n.id, n]));
   cloud.edges = edges;
   cloud.degree = new Map();
   for (const e of edges) {
@@ -2796,11 +3046,12 @@ function computeFocusEmphasis() {
 function emphOf(id) {
   let e = 1;
   if (cloud.focusN1) e = cloud.focusN1.has(id) ? 1 : cloud.focusN2.has(id) ? 0.45 : 0.12;
-  // legend isolation composes with focus, but a selection's direct
-  // neighborhood always shows — cross-section links matter most
-  if (cloud.sectionFilter != null && !id.startsWith("pending:") && !cloud.focusN1?.has(id)) {
-    const top = id.includes("/") ? id.split("/")[0] : "";
-    if (top !== cloud.sectionFilter) e = Math.min(e, 0.12);
+  // The unified filter (folder/tag/group) composes with focus, but a
+  // selection's direct neighborhood always shows — cross-filter links
+  // matter most. Pending (unapproved) nodes are never dimmed by it.
+  if (anyFilterActive() && !id.startsWith("pending:") && !cloud.focusN1?.has(id)) {
+    const node = cloud.byId.get(id);
+    if (!node || !node.note || !noteMatchesFilter(node.note)) e = Math.min(e, 0.12);
   }
   return e;
 }
@@ -4202,6 +4453,138 @@ async function renderSettings() {
   // status-bar root chip mirrors the active root
   const active = settings.vault === roots.device ? "1 · device root" : "2 · personal vault";
   $("rootChip").textContent = `vault: ${active}`;
+
+  // --- hidden folders: vault-level (shared, .mindlink/settings.json) union
+  // local-only (this browser/device, localStorage) — see hideFolder() and
+  // the explorer's right-click menu. Suppression is full (explorer, search,
+  // graph, AI context) and gated by the same #hiddenToggle reveal as
+  // hidden-trait groups.
+  const hiddenGroup = document.createElement("div");
+  hiddenGroup.className = "settings-group";
+  const allFolderPaths = (state.rawGraph?.folders ?? []).slice().sort();
+  const vaultHidden = settings.hiddenFolders ?? [];
+  const localHidden = localHiddenFolders();
+  const folderRow = (key) => `
+    <div class="grp-row">
+      <span class="grp-name">${escHtml(key || "(root)")}/</span>
+      <button type="button" class="rm" data-key="${escHtml(key)}" aria-label="un-hide ${escHtml(key || "root")}">×</button>
+    </div>`;
+  hiddenGroup.innerHTML = `
+    <div class="sg-label">hidden folders</div>
+    <div class="sg-sub">this vault (shared via .mindlink/settings.json)</div>
+    <div id="hfVault">${vaultHidden.length ? vaultHidden.map((k) => folderRow(k)).join("") : `<div class="sg-note">none — right-click a folder in the explorer to hide it</div>`}</div>
+    <div class="sg-sub">this device only (local, doesn't travel with the vault)</div>
+    <div id="hfLocal">${localHidden.length ? localHidden.map((k) => folderRow(k)).join("") : `<div class="sg-note">none</div>`}</div>
+    <div class="grp-row" style="margin-top:8px;">
+      <select id="hfAddSelect" class="fit" aria-label="folder to hide"></select>
+      <button type="button" id="hfAddVault">Hide (vault)</button>
+      <button type="button" id="hfAddLocal" class="subtle">Hide (this device)</button>
+    </div>
+    <div class="sg-note">hiding is recursive — a hidden folder's whole subtree goes with it. All hidden folders reveal together via the "hidden" button in the topbar (session-only).</div>`;
+  const hfSelect = hiddenGroup.querySelector("#hfAddSelect");
+  const hiddenNow = new Set([...vaultHidden, ...localHidden]);
+  const candidates = allFolderPaths.filter((f) => !hiddenNow.has(f));
+  hfSelect.innerHTML = candidates.length
+    ? candidates.map((f) => `<option value="${escHtml(f)}">${escHtml(f)}/</option>`).join("")
+    : `<option value="">no foldable folders</option>`;
+  hfSelect.disabled = !candidates.length;
+  hiddenGroup.querySelector("#hfAddVault").addEventListener("click", () => hfSelect.value && hideFolder(hfSelect.value));
+  hiddenGroup.querySelector("#hfAddLocal").addEventListener("click", () => {
+    if (!hfSelect.value) return;
+    setLocalHiddenFolders([...localHiddenFolders(), hfSelect.value]);
+    applyHiddenFilter();
+    renderExplorer();
+    renderGraph();
+    renderSettings();
+  });
+  hiddenGroup.querySelectorAll("#hfVault .rm").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      try {
+        const r = await api("/api/folders/hidden", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ hiddenFolders: vaultHidden.filter((k) => k !== btn.dataset.key) }),
+        });
+        if (state.rawGraph) state.rawGraph.hiddenFolders = r.hiddenFolders;
+        applyHiddenFilter();
+        renderExplorer();
+        renderGraph();
+        renderSettings();
+      } catch (err) {
+        addMsg("assistant", "Couldn't un-hide folder: " + err.message, true);
+      }
+    })
+  );
+  hiddenGroup.querySelectorAll("#hfLocal .rm").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      setLocalHiddenFolders(localHiddenFolders().filter((k) => k !== btn.dataset.key));
+      applyHiddenFilter();
+      renderExplorer();
+      renderGraph();
+      renderSettings();
+    })
+  );
+  body.appendChild(hiddenGroup);
+
+  // --- reveal system folders: dot-folders (and, on Windows, real
+  // attribute-hidden folders) are invisible to the vault walk by default —
+  // this is an explicit, opt-in scan (see engine listHiddenCandidates /
+  // scanHiddenCandidates) that lets you selectively bring one into the
+  // index, same as any other folder, from then on.
+  const revealGroup = document.createElement("div");
+  revealGroup.className = "settings-group";
+  const revealedNow = new Set(settings.revealedFolders ?? []);
+  revealGroup.innerHTML = `
+    <div class="sg-label">system / hidden folders</div>
+    <div class="sg-note">dot-folders (and real Windows-hidden folders) are never indexed or shown unless you reveal them here. Revealing indexes their notes like any other folder — click again to hide them.</div>
+    <button type="button" id="scanHidden" style="margin-top:8px;">Scan for hidden folders</button>
+    <div id="hiddenCandidates" style="margin-top:8px; display:flex; flex-wrap:wrap; gap:5px;"></div>`;
+  revealGroup.querySelector("#scanHidden").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const out = revealGroup.querySelector("#hiddenCandidates");
+    btn.textContent = "scanning…";
+    btn.disabled = true;
+    try {
+      const { candidates } = await api("/api/folders/hidden-candidates");
+      out.innerHTML = "";
+      if (!candidates.length) {
+        out.innerHTML = `<div class="sg-note">no hidden folders found</div>`;
+      }
+      for (const c of candidates) {
+        const chip = document.createElement("span");
+        chip.className = "tgt-chip" + (revealedNow.has(c) ? " on" : "");
+        chip.textContent = c;
+        chip.title = revealedNow.has(c) ? "click to hide again" : "click to reveal (indexes its notes)";
+        chip.addEventListener("click", async () => {
+          const next = revealedNow.has(c)
+            ? [...revealedNow].filter((f) => f !== c)
+            : [...revealedNow, c];
+          try {
+            const r = await api("/api/folders/revealed", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ revealedFolders: next }),
+            });
+            revealedNow.clear();
+            for (const f of r.revealedFolders) revealedNow.add(f);
+            chip.classList.toggle("on", revealedNow.has(c));
+            chip.title = revealedNow.has(c) ? "click to hide again" : "click to reveal (indexes its notes)";
+            await refresh();
+            renderExplorer();
+          } catch (err) {
+            addMsg("assistant", "Couldn't update revealed folders: " + err.message, true);
+          }
+        });
+        out.appendChild(chip);
+      }
+    } catch (err) {
+      out.innerHTML = `<div class="sg-note">scan failed: ${escHtml(err.message)}</div>`;
+    } finally {
+      btn.textContent = "Scan for hidden folders";
+      btn.disabled = false;
+    }
+  });
+  body.appendChild(revealGroup);
 
   // --- engine info + maintenance
   const infoGroup = document.createElement("div");

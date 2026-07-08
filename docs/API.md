@@ -67,9 +67,21 @@ Everything the graph view needs. Runs `sync()` first.
   "links":   [ { "source": "AI/rag-pipelines.md", "target": "Index/index.md" } ],
   "pending": [ /* approval-queue rows, same shape as GET /api/approvals */ ],
   "groups":  { /* parsed groups.md, same shape as GET /api/groups minus raw */ },
-  "counts":  { "notes": 4, "links": 6, "pending": 0 }
+  "counts":  { "notes": 4, "links": 6, "pending": 0 },
+  "folders":         [ "AI", "Concepts", "Cybersecurity/home-lab" ],
+  "hiddenFolders":   [ "Journal/private-scratch" ],
+  "revealedFolders": [ ".archive" ]
 }
 ```
+`folders` is every folder in the vault (vault-relative, recursive, root
+excluded), independent of whether it currently has notes — the source for
+the interface's folder tree and hidden-folder pickers. `hiddenFolders` /
+`revealedFolders` mirror the vault-level settings (see `DATA.md` §5) — note
+that **suppression itself is client-side**: this route always returns every
+note regardless of `hiddenFolders`, and the interface filters what's shown
+(same pattern as hidden-trait link groups). `notes` are still returned
+unfiltered even for hidden folders/groups — see `POST /api/folders/hidden`
+below for how to actually hide one.
 
 ### `GET /api/note?path=<note path>`
 Raw file content. 404 if the note doesn't exist or the path escapes the vault.
@@ -91,6 +103,45 @@ returned per note). Empty query → `[]`.
     "matches": [ { "line": 9, "text": "ELK, Wazuh, Sysmon, Snort, and Osquery setup notes." } ]
   }
 ]
+```
+
+---
+
+## Folders — hiding & revealing
+
+Two independent, orthogonal concepts, both vault-relative folder paths,
+recursive (a folder covers its whole subtree): **hiding** an already-indexed
+folder from view (suppression, matches hidden-trait link groups), and
+**revealing** a normally-invisible dot/system folder so it gets indexed at
+all (see `DATA.md` §1 and §5). Neither has a CLI equivalent yet — `mindlink
+config <vault>` prints both arrays read-only, alongside the string settings.
+
+### `POST /api/folders/hidden`
+Body: `{ "hiddenFolders": ["Journal/private-scratch"] }` — the **full**
+replacement list (not a delta), vault-level, shared via
+`.mindlink/settings.json`. Suppression itself happens client-side (see
+`GET /api/graph` above) — this just persists which paths are on the list.
+```json
+{ "hiddenFolders": ["Journal/private-scratch"] }
+```
+
+### `POST /api/folders/revealed`
+Body: `{ "revealedFolders": [".archive"] }` — full replacement list. Persists
+to settings.json **and re-syncs immediately**, so revealed folders' notes
+are indexed (and un-revealing removes them from the index) in the same
+response cycle.
+```json
+{ "revealedFolders": [".archive"] }
+```
+
+### `GET /api/folders/hidden-candidates`
+Explicit, opt-in scan (`Engine.listHiddenCandidates()`) for folders normally
+invisible to every other walk: dot-folders everywhere, plus real
+Windows-hidden folders (checked via `dir /a:h`, shells out per directory —
+this is the only route that pays that cost, and only when called). Never
+run implicitly. Feeds the Settings panel's "Scan for hidden folders" picker.
+```json
+{ "candidates": [".archive", ".obsidian"] }
 ```
 
 ---
