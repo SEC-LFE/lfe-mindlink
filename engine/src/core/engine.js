@@ -30,6 +30,7 @@ import {
   writeNoteFile,
   splitFrontmatter,
   setFrontmatterField,
+  normalizeTags,
 } from "./vault.js";
 
 export class Engine {

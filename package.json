@@ -11,7 +11,7 @@
   "scripts": {
     "start": "bash start.sh",
     "engine:dev": "npm --workspace engine run dev",
-    "engine:build": "npm --workspace engine run build",
+    "test": "npm --workspace engine run test",
     "cli": "npm --workspace engine run cli",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"

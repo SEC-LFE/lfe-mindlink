@@ -58,6 +58,12 @@ const hiddenCfg = [
   "## Folder groups", "- AI -> hidden", "",
 ].join("\n");
 fs.writeFileSync(path.join(root, GROUPS_FILE), hiddenCfg.endsWith("\n") ? hiddenCfg : hiddenCfg + "\n");
+// Bump mtime explicitly so the cache's mtime check is deterministic: a fast
+// filesystem can write both this edit and the prior setFolderGroup() write in
+// the same millisecond, leaving the cached config stale and the test flaky.
+const p = path.join(root, GROUPS_FILE);
+const t = (fs.statSync(p).mtimeMs + 1000) || (Date.now() + 1000);
+fs.utimesSync(p, t / 1000, t / 1000);
 const c = engine.groupsConfig();
 assert.notStrictEqual(c, b, "external edit yields a NEW config object (mtime changed)");
 assert.equal(engine.noteGroup("AI/a.md"), "hidden", "external edit to hidden is picked up via mtime (no explicit save)");
