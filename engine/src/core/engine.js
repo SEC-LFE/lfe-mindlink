@@ -42,6 +42,9 @@ import {
   writeNoteFile,
   pathToWikilink,
   isWikilinkable,
+  splitFrontmatter,
+  setFrontmatterField,
+  appendBacklink,
   SKIP_DIRS,
 } from "./vault.js";
 
@@ -377,17 +380,13 @@ export class Engine {
       } catch {
         continue;
       }
-      const allowedTerms = filterLinkableTerms(terms, note.group, pathGroups, cfg);
-      if (!allowedTerms.length) continue;
-      const fmMatch = raw.match(/^---\n[\s\S]*?\n---\n?/);
-      const fmBlock = fmMatch ? fmMatch[0] : "";
-      const body = raw.slice(fmBlock.length);
+      const { frontmatter, body } = splitFrontmatter(raw);
       const skipTargets = new Set(
         extractWikilinks(body).map((t) => resolveWikilink(t, allPaths)).filter(Boolean)
       );
       const { body: linkedBody, linked } = inlineLinkBody(body, allowedTerms, { selfPath: note.path, skipTargets });
       if (linked.length) {
-        writeNoteFile(this.vaultPath, note.path, fmBlock + linkedBody);
+        writeNoteFile(this.vaultPath, note.path, frontmatter + linkedBody);
         changed++;
       }
     }
@@ -934,17 +933,8 @@ export class Engine {
 
   /** Append a backlink to an existing note's "Related:" line (or add one). */
   #appendBacklink(targetRelPath, newNoteRelPath) {
-    const link = `[[${pathToWikilink(newNoteRelPath)}]]`;
-    let raw = readFileRaw(this.vaultPath, targetRelPath);
-    if (raw.includes(link)) return;
-    const lines = raw.trimEnd().split("\n");
-    const relatedIdx = lines.findLastIndex((l) => l.startsWith("Related:"));
-    if (relatedIdx >= 0) lines[relatedIdx] += `, ${link}`;
-    else lines.push("", `Related: ${link}`);
-    writeNoteFile(this.vaultPath, targetRelPath, lines.join("\n"));
+    return appendBacklink(this.vaultPath, targetRelPath, newNoteRelPath);
   }
-
-  /** Add the new note to the master index under a heading matching its folder. */
   #addToMasterIndex(newNoteRelPath) {
     const indexAbs = path.join(this.vaultPath, MASTER_INDEX);
     if (!fs.existsSync(indexAbs) || newNoteRelPath === MASTER_INDEX) return;
@@ -1040,26 +1030,13 @@ export class Engine {
     if (!fs.existsSync(abs)) throw new Error(`No such note in vault: ${relPath}`);
 
     const clean = normalizeTags(tags);
-    const raw = readFileRaw(this.vaultPath, relPath);
-    const tagsLine = `tags: [${clean.map((t) => JSON.stringify(t)).join(", ")}]`;
-
-    const fmMatch = raw.match(/^---\n([\s\S]*?)\n---\n?/);
-    let next;
-    if (fmMatch) {
-      // Matches `tags: <inline>` plus any following block-list `  - x` lines.
-      const tagsEntry = /^tags:[^\n]*(?:\n[ \t]+-[^\n]*)*/m;
-      const fm = tagsEntry.test(fmMatch[1])
-        ? fmMatch[1].replace(tagsEntry, tagsLine)
-        : `${fmMatch[1]}\n${tagsLine}`;
-      next = `---\n${fm}\n---\n${raw.slice(fmMatch[0].length)}`;
-    } else {
-      next = `---\n${tagsLine}\n---\n\n${raw.replace(/^\n+/, "")}`;
-    }
-
-    if (next === raw) return { path: relPath, tags: clean, changed: false };
-    writeNoteFile(this.vaultPath, relPath, next);
-    this.sync(); // pick the new tags up into the index
-    return { path: relPath, tags: clean, changed: true };
+    // Bracketed inline YAML list — `tags: ["x", "y"]` — so the value parses
+    // back as an array (the original setTags behaviour). An unbracketed
+    // `tags: "x", "y"` would parse as a single string and break parseNote.
+    const tagsValue = `[${clean.map((t) => JSON.stringify(t)).join(", ")}]`;
+    const { changed } = setFrontmatterField(this.vaultPath, relPath, "tags", tagsValue);
+    if (changed) this.sync(); // pick the new tags up into the index
+    return { path: relPath, tags: clean, changed };
   }
 
   /**
@@ -1078,32 +1055,8 @@ export class Engine {
       throw new Error(`Invalid group name: ${group} (letters/digits/dashes/underscores, starting with a letter or digit)`);
     }
 
-    const raw = readFileRaw(this.vaultPath, relPath);
-    const fmMatch = raw.match(/^---\n([\s\S]*?)\n---\n?/);
-    let next;
-    if (fmMatch) {
-      let fm;
-      if (clean) {
-        fm = /^group:/m.test(fmMatch[1])
-          ? fmMatch[1].replace(/^group:[^\n]*$/m, `group: ${clean}`)
-          : `${fmMatch[1]}\ngroup: ${clean}`;
-      } else {
-        fm = fmMatch[1].split("\n").filter((l) => !/^group:/.test(l)).join("\n");
-      }
-      next = fm.trim()
-        ? `---\n${fm}\n---\n${raw.slice(fmMatch[0].length)}`
-        : raw.slice(fmMatch[0].length).replace(/^\n+/, "");
-    } else if (clean) {
-      next = `---\ngroup: ${clean}\n---\n\n${raw.replace(/^\n+/, "")}`;
-    } else {
-      next = raw; // no frontmatter and nothing to set
-    }
-
-    const changed = next !== raw;
-    if (changed) {
-      writeNoteFile(this.vaultPath, relPath, next);
-      this.sync(); // re-resolve the note's group + re-check the graph
-    }
+    const { changed } = setFrontmatterField(this.vaultPath, relPath, "group", clean);
+    if (changed) this.sync(); // re-resolve the note's group + re-check the graph
     return { path: relPath, group: this.noteGroup(relPath), fmGroup: clean || null, changed };
   }
 
@@ -1196,9 +1149,7 @@ export class Engine {
     const raw = readFileRaw(this.vaultPath, relPath);
     // Preserve the original frontmatter block verbatim — re-serializing via
     // gray-matter mangles things like unquoted dates.
-    const fmMatch = raw.match(/^---\n[\s\S]*?\n---\n?/);
-    const fmBlock = fmMatch ? fmMatch[0] : "";
-    const body = raw.slice(fmBlock.length);
+    const { frontmatter, body } = splitFrontmatter(raw);
 
     const notes = this.listNotes();
     const allPaths = notes.map((n) => n.path);
@@ -1218,7 +1169,7 @@ export class Engine {
     const { body: linkedBody, linked } = inlineLinkBody(body, terms, { selfPath: relPath, skipTargets });
 
     if (!linked.length) return { path: relPath, linked: [], changed: false };
-    writeNoteFile(this.vaultPath, relPath, fmBlock + linkedBody);
+    writeNoteFile(this.vaultPath, relPath, frontmatter + linkedBody);
     this.sync(); // pick the new inline links up as graph edges
     return { path: relPath, linked, changed: true };
   }
