@@ -1,6 +1,6 @@
 // Issue #5 behavioral test: renderIndexLink must reproduce the exact inline
 // bullet formatting previously duplicated in #folderIndexMarkdown and
-// #addToMasterIndex. Run:  node src/core/__issue5_test.mjs
+// #addToMasterIndex. Run:  node src/core/__issue5_test.test.js
 import assert from "node:assert/strict";
 import { renderIndexLink, isWikilinkable, pathToWikilink } from "./vault.js";
 

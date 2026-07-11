@@ -2,10 +2,10 @@
 // index content matches the PRE-refactor inline logic, with the shared
 // renderer (renderIndexLink) as the single source of the note/file bullets.
 // The master-index bullet is proven equivalent to renderIndexLink via the
-// unit test (engine/src/core/__issue5_test.mjs): #addToMasterIndex sets
+// unit test (engine/src/core/__issue5_test.test.js): #addToMasterIndex sets
 // `const link = renderIndexLink(newNoteRelPath)`, and renderIndexLink(p) ===
 // `- [[${pathToWikilink(p)}]]` — exactly the original master-index bullet.
-// Run:  node src/core/__issue5_integration.mjs
+// Run:  node src/core/__issue5_integration.test.js
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";

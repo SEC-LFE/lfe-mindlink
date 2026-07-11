@@ -13,7 +13,7 @@
 // rules exists) is out of scope for this issue — we preserve it verbatim and
 // avoid exercising it. The linkmap early-return path is what we test.
 //
-// Run:  node src/core/__issue7_test.mjs
+// Run:  node src/core/__issue7_test.test.js
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";

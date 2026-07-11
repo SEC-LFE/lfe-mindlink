@@ -56,6 +56,7 @@ rule of the whole system.
 | HTTP bridge | `engine/src/server.js` | `node:http` JSON API on `127.0.0.1:7440`, plus static serving of `interface/` for browser dev. See `API.md`. |
 | Sidecar entry | `engine/src/sidecar.js` | Entrypoint for the packaged binary only (clean esbuild entry, creates the vault dir if missing, handles SIGINT/SIGTERM). |
 | Interface | `interface/index.html` | Single self-contained file: force-directed graph, chat, notes list, full-text search, note reader/editor, approvals with batch review, settings. |
+| UI module | `interface/mindlink-ui.js` | Plain `<script>` IIFE exposing `window.MindlinkUI` (force layout, `mdToHtml`, `resolveWikilink`, `noteLabel`, `hiddenGroupSet`, `isUnderHiddenFolder`, `applyVisibility`). Single-sourced 2D/3D graph layout + markdown/wikilink/visibility for `index.html` and `classic.html` (issue #9). |
 | Desktop shell | `src-tauri/` | Tauri 2 app that spawns the packaged engine as a sidecar and loads the interface in the native webview. |
 | Launcher | `start.sh` | One-shot dev launcher: install deps → init vault → serve → open browser. |
 
@@ -79,7 +80,7 @@ AI operation. You can edit files in Obsidian, or delete the entire
   exist, so the manual editor cannot be used to sneak new files past the queue.
 
 **Provider-agnostic AI.** The engine only ever sees
-`adapter.generate(prompt) → { content, provider }`. Which adapter that is
+`adapter.generate(prompt) → { content }`. Which adapter that is
 comes from per-vault settings (falling back to `MINDLINK_PROVIDER`):
 `claude` (Anthropic SDK, key from `.env`), `ollama` (local REST), or `mock`
 (deterministic offline stub used by the whole test suite). Switching provider
@@ -212,16 +213,20 @@ engine still runs — `embed()` returns null, `ensureEmbeddings` reports
 ship embeddings with the desktop app, copy `@xenova/transformers` **and its
 dependency tree** (onnxruntime-node etc.) into a `node_modules/` beside the
 sidecar binary.
+## 9. Testing approach
 
-## 9. Testing approach used so far
+The engine has a discoverable test suite (`*.test.js` files under
+`engine/src/core/`, run by Node's built-in runner). Run it from the repo root
+with `npm --workspace engine run test` (equivalent to
+`node --test src/**/*.test.js` from the `engine/` dir). The suite covers
+reconcile, link-group directionality, `approve()` end-to-end,
+`setTags`/`setGroup` frontmatter round-trips, and the `search`/`getGraph`
+shapes. It uses `MINDLINK_PROVIDER=mock` (the deterministic stub keeps AI-path
+behavior reproducible) — no network required.
 
-No test framework is wired in yet. Verification has been done end-to-end
-with `MINDLINK_PROVIDER=mock` (the deterministic stub makes AI-path behavior
-reproducible): CLI commands against the seed vault, HTTP routes via curl, and
-the interface via scripted headless Chromium (playwright-core driving
-Playwright's cached `chrome-headless-shell`, asserting DOM state and
-capturing console errors). If you add automated tests, `engine/package.json`
-already has a `test` script slot (`node --test src/**/*.test.js`), and the
-Engine's constructor accepts an injected adapter for exactly this purpose.
-
-- (mock edit) edit vaultmind-starter/vault/Cybersecurity/home-lab.md: fill the note with real home lab architecture and setup
+Beyond the unit suite, verification has been done end-to-end with the mock
+provider: CLI commands against the seed vault, HTTP routes via curl, and the
+interface via scripted headless Chromium (playwright-core driving Playwright's
+cached `chrome-headless-shell`, asserting DOM state and capturing console
+errors). The `Engine` constructor accepts an injected adapter, which is how
+the suite keeps AI-path tests deterministic without a real provider.

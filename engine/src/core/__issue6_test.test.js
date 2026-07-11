@@ -1,6 +1,6 @@
 // Issue #6 behavioral test: groupsConfig() is memoized (mtime-validated) and
 // invalidated on write, with link-group decisions unchanged. Run:
-//   node src/core/__issue6_test.mjs
+//   node src/core/__issue6_test.test.js
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";

@@ -89,10 +89,15 @@ Raw file content. 404 if the note doesn't exist or the path escapes the vault.
 { "path": "AI/rag-pipelines.md", "content": "---\ntitle: ...\n---\n# ..." }
 ```
 
-### `GET /api/search?q=<text>`
+### `GET /api/search?q=<text>&hidden=<0|1>`
 Full-text search over actual file content (not the index), scored:
 title +5, path +3, tag +3, +1 per matching line (up to 3 snippet lines
 returned per note). Empty query → `[]`.
+
+`hidden` (optional, default `1`) controls whether notes in groups carrying the
+`hidden` trait are suppressed: `hidden=1` (default) omits them, `hidden=0`
+includes them. This mirrors the folder-level `hiddenFolders` suppression model
+(the route returns every note regardless; the interface filters what's shown).
 ```json
 [
   {

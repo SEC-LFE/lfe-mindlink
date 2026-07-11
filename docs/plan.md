@@ -106,9 +106,8 @@ concerns in the initial build.
     is what lets the system reason about the graph without re-reading
     every file each time.
 
--   AI adapter layer: a single interface (generate(prompt, context) →
-    draft) with swappable backends --- Claude API to start, others
-    pluggable later.
+-   AI adapter layer: a single interface (generate(prompt) → draft) with
+    swappable backends --- Claude API to start, others pluggable later.
 
 -   Linker: given a new or edited note, proposes wikilinks to existing
     notes based on shared concepts, tags, or explicit references, and

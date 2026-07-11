@@ -13,7 +13,7 @@
 //   3. Engine call sites are unchanged: an injected adapter still works through
 //      addNote (the Engine never reads `.provider`).
 //
-// Run:  node src/core/__issue10_test.mjs
+// Run:  node src/core/__issue10_test.test.js
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";

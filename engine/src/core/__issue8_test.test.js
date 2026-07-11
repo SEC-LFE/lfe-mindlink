@@ -10,7 +10,7 @@
 //      ApprovalQueue (the pre-existing inlineLinkBody fix is exercised, so a
 //      queued draft is actually written + indexed on approve()).
 //
-// Run:  node src/core/__issue8_test.mjs
+// Run:  node src/core/__issue8_test.test.js
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";

@@ -1,6 +1,6 @@
 // Issue #4 behavioral test: the single `walk()` adapter must produce results
 // identical to the documented pre-refactor semantics. Run:
-//   node --input-type=module src/core/__issue4_test.mjs
+//   node --input-type=module src/core/__issue4_test.test.js
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
