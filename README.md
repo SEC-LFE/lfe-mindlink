@@ -16,7 +16,7 @@ docs/         The full project plan this repo is built from
 
 ## Status
 
-All five plan phases are implemented: core loop, reconcile-on-read, HTTP bridge, wired interface, sidecar packaging, a second AI backend (Ollama), embeddings-based linking, and ingestion of existing files. All engine logic lives in `engine/src/core/engine.js`; the CLI and the interface's chat panel call the same functions.
+All five plan phases are implemented: core loop, reconcile-on-read, HTTP bridge, wired interface, sidecar packaging, a second AI backend (Ollama), embeddings-based linking, and ingestion of existing files. The engine's business logic lives behind `Engine` (`engine/src/core/engine.js`), which delegates to focused modules — link-group/frontmatter policy to `linker.js` (see issue #2), vault file primitives to `vault.js`, link scoring to `linker.js`, embeddings to `embeddings.js`, and the AI adapter seam to `ai/`. The CLI and the interface's chat panel call the same `Engine` methods; neither duplicates business logic.
 
 The two-tier approval model (plan Section 4.3) is enforced throughout: anything that creates a new `.md` file waits in the approval queue — including ingested files — while edits to existing files apply immediately.
 
@@ -27,7 +27,7 @@ The linker (`engine/src/core/linker.js`) blends the original tag/keyword-overlap
 ```bash
 npm install
 cp .env.example .env   # then add your ANTHROPIC_API_KEY
-npm run cli init ./vault
+npm run cli -- init ./vault
 ```
 
 ## CLI

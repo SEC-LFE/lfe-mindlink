@@ -382,3 +382,34 @@ violation sources; the master index is not.
 Body: `{ "content": "<full groups.md content>" }`. Writes the file (created
 on first save — vault config, not a note, so no approval queue), then syncs
 so every note's group is re-resolved. Returns the same shape as GET.
+
+
+### `POST /api/groups/config`
+Body: the **structured** form the interface's visual groups editor produces
+(the same shape `GET /api/groups` returns under `groups` / `folderDefaults` /
+`rules`, minus `file` / `exists` / `raw` / `violations`). Serialized to the
+same `groups.md` the raw editor writes (the file stays authoritative), then
+synced so every note's group is re-resolved.
+```json
+{ "groups": { "public": [] }, "folderDefaults": [ { "folder": "Journal", "group": "private" } ], "rules": { "private": ["private", "public"] } }
+```
+Returns the same shape as `GET /api/groups` (incl. the regenerated `raw` and
+`violations`).
+
+### `POST /api/folder/group`
+Set a whole folder's default group (upserts its folder default in
+`groups.md`); an empty `group` removes the default. Subfolders inherit
+(deepest match wins); per-note `group:` frontmatter still wins — notes
+carrying a different override are returned in `overrides`. `clearOverrides`
+strips those lines.
+```json
+{ "folder": "Journal", "group": "private", "overrides": [], "cleared": false }
+```
+
+### `POST /api/note/group`
+Set a single note's `group:` frontmatter (or clear it with an empty
+`group`). Refuses paths that escape the vault or don't exist. Re-syncs so
+the graph reflects the new group.
+```json
+{ "path": "Journal/diary.md", "group": "private", "fmGroup": "private", "changed": true }
+```

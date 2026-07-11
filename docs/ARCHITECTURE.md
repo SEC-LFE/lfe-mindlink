@@ -44,7 +44,7 @@ rule of the whole system.
 
 | Piece | File(s) | Role |
 |---|---|---|
-| Engine | `engine/src/core/engine.js` | Every operation, exactly once. Both interfaces call these methods; neither contains business logic of its own. |
+| Engine | `engine/src/core/engine.js` | The single call surface: both interfaces call its methods and neither duplicates business logic. It is a **facade** — orchestration lives here, but the policies are owned by the modules it delegates to (link-group/frontmatter rules in `linker.js` per issue #2, vault primitives in `vault.js`, scoring in `linker.js`, embeddings in `embeddings.js`, the AI adapter seam in `ai/`). Note: `Engine` is currently a large class flagged for further decomposition into sub-controllers (Settings, Indexer, ApprovalQueue, Ingest, FolderIndexer) — see the depth audit. |
 | Vault helpers | `engine/src/core/vault.js` | File-level primitives: list/parse notes, frontmatter, wikilink extraction/resolution, slugify, safe writes. |
 | Linker | `engine/src/core/linker.js` | Scores candidate links for a draft (see §5). |
 | Embeddings | `engine/src/core/embeddings.js` | Local semantic vectors via transformers.js; pack/unpack for SQLite BLOBs. |

@@ -19,7 +19,7 @@ status snapshot, not a replacement for it.
 
 ## 2. Architecture, in one paragraph
 
-All logic lives in `engine/src/core/engine.js` (`Engine` class). The CLI
+`Engine` (`engine/src/core/engine.js`) is the single call surface — the CLI
 (`engine/src/cli.js`) and the local HTTP bridge (`engine/src/server.js`,
 `127.0.0.1:7440`) are both thin wrappers that call the same `Engine` methods
 — there is no duplicated business logic between them. The bridge also serves
@@ -27,17 +27,23 @@ All logic lives in `engine/src/core/engine.js` (`Engine` class). The CLI
 browser tab without Tauri. `src-tauri/` wraps the packaged engine binary as a
 sidecar process for a native desktop shell. AI access goes through an
 `AIAdapter` interface (`engine/src/ai/`) with three implementations — Claude,
-Ollama, Mock — selected via `MINDLINK_PROVIDER`.
+Ollama, Mock — selected via `MINDLINK_PROVIDER`. `Engine` is a facade: it
+delegates link-group/frontmatter policy to `linker.js`, vault primitives to
+`vault.js`, scoring to `linker.js`, and embeddings to `embeddings.js` (issue #2
+extracted the link-group rules into `linker.js`; further `Engine` decomposition
+into sub-controllers is tracked but not yet done).
 
-```
-engine/src/core/engine.js   Engine class — every operation (sync, addNote,
-                            approve, discard, editNote, search, chat,
-                            getGraph) lives here and only here.
+engine/src/core/engine.js   Engine class — the facade; orchestrates sync,
+                            addNote, approve, discard, editNote, search,
+                            chat, getGraph, but delegates policies to the
+                            modules below.
 engine/src/core/vault.js    File-level helpers: read/write notes, parse
                             frontmatter, extract/resolve wikilinks, slugify.
-engine/src/core/linker.js   Phase 1 link scoring (tag/keyword overlap only —
-                            embeddings are an intentional later upgrade).
-engine/src/core/prompts.js  Provider-neutral prompt templates.
+engine/src/core/linker.js   Link scoring: tag/keyword overlap blended with
+                            semantic similarity from local embeddings
+                            (transformers.js, fully offline after first
+                            model download).
+engine/src/core/embeddings.js Local semantic vectors; pack/unpack for SQLite.
 engine/src/ai/*.js          adapter.js (base class), claude.js, ollama.js,
                             mock.js, index.js (factory).
 engine/src/cli.js           Commander CLI, one thin action per Engine method.
@@ -221,14 +227,12 @@ webkit2gtk dev libs):
 The repo works today, but a few things should change before handing it off
 or pushing it anywhere:
 
-1. **This is not a git repository yet** (`git status` fails with "not a git
-   repository"). Everything so far is unversioned working tree. Before
-   anyone else touches this, it should be `git init`'d and committed — right
-   now there's no way to diff, branch, or recover from a bad edit. I did not
-   do this myself since initializing + the first commit is a decision worth
-   confirming (what should be the initial commit boundary, is `vault/` meant
-   to be tracked or is it just seed/test data, etc.) — say the word and I'll
-   do it.
+1. ~~**Initialize the git repository.**~~ — DONE. The repo is now a git
+   repository with a commit history on `master` (pushed to `origin`). Early
+   work in this document predated that; it is no longer accurate to say
+   "not a git repository yet." `vault/` is tracked as seed/test data. New
+   changes (e.g. the link-group seam extraction, issue #2) land as normal
+   commits.
 
 2. ~~**Drop the `:Zone.Identifier` files.**~~ — DONE (2026-07-07). All 22 were
    pure Windows NTFS alternate-data-stream metadata (no project content),

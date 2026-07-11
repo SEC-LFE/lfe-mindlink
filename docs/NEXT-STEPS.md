@@ -3,7 +3,11 @@
 Everything that could be done inside this WSL2 dev environment is done: the
 Vaultmind → LFE Mindlink rename, repo hygiene (`git init` + first commit,
 `:Zone.Identifier` cleanup, `CLAUDE_CODE_PROMPT.md` moved into `docs/`), and
-all engine-level testing (mock adapter, CLI, HTTP API, headless-browser UI).
+manual engine-level verification (mock adapter, CLI, HTTP API curl-tested,
+and a headless-browser UI pass with Playwright — see `HANDOVER.md` §5). Note:
+this was ad-hoc verification, **not** an automated test suite — the
+`engine` package wires a `test` script but has no `*.test.js` yet (tracked as
+issue #11).
 
 Four things are left, and all four need either your real machine, your API
 key, or a decision only you can make. This doc is the checklist for each.
