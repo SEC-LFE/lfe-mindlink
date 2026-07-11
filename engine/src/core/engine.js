@@ -11,7 +11,7 @@ import crypto from "node:crypto";
 import matter from "gray-matter";
 import { openDb } from "../../db/index.js";
 import { getAdapter } from "../ai/index.js";
-import { proposeLinks, inlineLinkBody, buildLinkTerms, parseLinkmap } from "./linker.js";
+import { proposeLinks, inlineLinkBody, buildLinkTerms, parseLinkmap, filterLinkableTerms, buildPathGroupMap } from "./linker.js";
 import { embed, packVector } from "./embeddings.js";
 import { draftNotePrompt, editNotePrompt, chatIntentPrompt, ingestNotePrompt } from "./prompts.js";
 import { loadSettings, saveSettings, SETTING_KEYS, PROVIDERS } from "./settings.js";
@@ -366,7 +366,7 @@ export class Engine {
     // Link-group rules apply here too: a rule can only place a link in notes
     // whose group is allowed to link to the rule's target.
     const cfg = this.groupsConfig();
-    const groupByPath = new Map(notes.map((n) => [n.path, n.group]));
+    const pathGroups = buildPathGroupMap(notes);
 
     let changed = 0;
     for (const note of notes) {
@@ -377,9 +377,7 @@ export class Engine {
       } catch {
         continue;
       }
-      const allowedTerms = terms.filter((t) =>
-        canLink(cfg, note.group, groupByPath.get(t.path) ?? DEFAULT_GROUP)
-      );
+      const allowedTerms = filterLinkableTerms(terms, note.group, pathGroups, cfg);
       if (!allowedTerms.length) continue;
       const fmMatch = raw.match(/^---\n[\s\S]*?\n---\n?/);
       const fmBlock = fmMatch ? fmMatch[0] : "";
@@ -517,9 +515,9 @@ export class Engine {
 
     const draftVector = await embed(`${title}\n${body}`);
     const links = proposeLinks(this.db, { title, tags, content: body, embedding: draftVector }, {
-      allowTarget: (note) => canLink(cfg, draftGroup, note.grp ?? DEFAULT_GROUP),
+      sourceGroup: draftGroup,
+      config: cfg,
     });
-
     const id = this.db
       .prepare(
         `INSERT INTO approval_queue
@@ -828,20 +826,17 @@ export class Engine {
     // default) decides which targets it may link to at all.
     const cfg = this.groupsConfig();
     const draftGroup = resolveGroup(cfg, row.proposed_path, typeof draftFm.group === "string" ? draftFm.group : null);
-    const groupByPath = new Map(notes.map((n) => [n.path, n.group]));
-    const allowedTarget = (p) => canLink(cfg, draftGroup, groupByPath.get(p) ?? DEFAULT_GROUP);
+    const pathGroups = buildPathGroupMap(notes);
 
     const linkTargets = row.proposed_links.filter(
-      (p) => fs.existsSync(path.join(this.vaultPath, p)) && allowedTarget(p)
+      (p) => fs.existsSync(path.join(this.vaultPath, p)) && linkGroupAllows(cfg, draftGroup, p, pathGroups)
     );
     const skipTargets = new Set(
       extractWikilinks(draftBody).map((t) => resolveWikilink(t, notes.map((n) => n.path))).filter(Boolean)
     );
-    const terms = buildLinkTerms(notes, { excludePaths: [MASTER_INDEX] }).filter((t) => allowedTarget(t.path));
-    const { body: linkedBody, linked } = inlineLinkBody(draftBody, terms, { selfPath: row.proposed_path, skipTargets });
+    const terms = filterLinkableTerms(buildLinkTerms(notes, { excludePaths: [MASTER_INDEX] }), draftGroup, pathGroups, cfg);
     const inlinedPaths = new Set(linked.map((l) => l.path));
     const relatedOnly = linkTargets.filter((p) => !inlinedPaths.has(p));
-
     let content = matter.stringify(linkedBody.replace(/^\n+/, ""), draftFm).trimEnd() + "\n";
     if (relatedOnly.length) {
       content += `\n## Related\n${relatedOnly.map((p) => `- [[${pathToWikilink(p)}]]`).join("\n")}\n`;
@@ -863,7 +858,7 @@ export class Engine {
           .run(noteId, targetId, now());
         // Backlink in both DB and the target file itself (plan Section 4.2
         // step 5) — but only when the target's group may link back.
-        if (canLink(cfg, groupByPath.get(target) ?? DEFAULT_GROUP, draftGroup)) {
+        if (canLink(cfg, pathGroups.get(target) ?? DEFAULT_GROUP, draftGroup)) {
           this.db
             .prepare("INSERT OR IGNORE INTO links (source_note_id, target_note_id, created_at) VALUES (?, ?, ?)")
             .run(targetId, noteId, now());
@@ -1214,9 +1209,11 @@ export class Engine {
     // Link-group rules: only offer targets this note's group may link to.
     const cfg = this.groupsConfig();
     const sourceGroup = this.noteGroup(relPath, cfg);
-    const groupByPath = new Map(notes.map((n) => [n.path, n.group]));
-    const terms = buildLinkTerms(notes, { excludePaths: [MASTER_INDEX] }).filter((t) =>
-      canLink(cfg, sourceGroup, groupByPath.get(t.path) ?? DEFAULT_GROUP)
+    const terms = filterLinkableTerms(
+      buildLinkTerms(notes, { excludePaths: [MASTER_INDEX] }),
+      sourceGroup,
+      buildPathGroupMap(notes),
+      cfg
     );
     const { body: linkedBody, linked } = inlineLinkBody(body, terms, { selfPath: relPath, skipTargets });
 

@@ -5,6 +5,7 @@
 // title mentions are still strong, cheap, exact signals worth keeping.
 import { cosineSimilarity, unpackVector } from "./embeddings.js";
 import { isWikilinkable } from "./vault.js";
+import { canLink, DEFAULT_GROUP } from "./groups.js";
 
 const STOPWORDS = new Set(
   "a an and are as at be but by for from has have how in is it its of on or that the this to was what when where which who will with your you not new note notes".split(" ")
@@ -149,11 +150,13 @@ export function buildLinkTerms(notes, { excludePaths = [] } = {}) {
  * @param {import("better-sqlite3").Database} db
  * @param {{title: string, tags: string[], content: string, embedding?: Float32Array}} draft
  * @param {{excludePath?: string, max?: number, minScore?: number,
- *   allowTarget?: (note: {path: string, grp: string}) => boolean}} [opts] -
- *   allowTarget: link-group rule filter (groups.md) supplied by the engine
+ *   sourceGroup?: string, config?: import("./groups.js").GroupsConfig}} [opts] -
+ *   sourceGroup + config: link-group rules (groups.md) supplied by the engine;
+ *   when both are present, proposed targets are filtered to those the source
+ *   group may link to
  * @returns {{path: string, title: string, score: number, reasons: string[]}[]}
  */
-export function proposeLinks(db, draft, { excludePath, max = 5, minScore = 2, allowTarget } = {}) {
+export function proposeLinks(db, draft, { excludePath, max = 5, minScore = 2, config, sourceGroup } = {}) {
   const notes = db
     .prepare(
       `SELECT n.id, n.path, n.title, n.embedding, COALESCE(n.grp, 'public') AS grp,
@@ -165,16 +168,20 @@ export function proposeLinks(db, draft, { excludePath, max = 5, minScore = 2, al
         GROUP BY n.id`
     )
     .all();
+  // Note: DB rows expose the group as `grp` (COALESCE(n.grp,'public') AS grp);
+  // buildPathGroupMap expects `group`, so normalize here once.
+  const normNotes = notes.map((n) => ({ ...n, group: n.grp ?? DEFAULT_GROUP }));
 
   const draftTags = new Set((draft.tags ?? []).map((t) => t.toLowerCase()));
   const draftText = `${draft.title}\n${draft.content}`.toLowerCase();
   const draftWords = tokenize(draftText);
+  const pathGroups = config && sourceGroup ? buildPathGroupMap(normNotes) : null;
 
   const scored = [];
   for (const note of notes) {
     if (excludePath && note.path === excludePath) continue;
     if (!isWikilinkable(note.path)) continue; // a proposed link we can't express is useless
-    if (allowTarget && !allowTarget(note)) continue; // link-group rules forbid this target
+    if (pathGroups && !linkGroupAllows(config, sourceGroup, note.path, pathGroups)) continue; // link-group rules forbid this target
 
     let score = 0;
     const reasons = [];
@@ -211,3 +218,49 @@ export function proposeLinks(db, draft, { excludePath, max = 5, minScore = 2, al
 
   return scored.sort((a, b) => b.score - a.score).slice(0, max);
 }
+/**
+ * Link-group rules are the same policy everywhere a note picks link targets:
+ * a source note in group G may target a note in group T only if canLink(G, T)
+ * holds. That predicate was re-implemented inline in Engine (approve,
+ * applyLinkmap, autolinkNote, queueDraft→proposeLinks). These helpers are the
+ * one place that policy lives; callers build a path→group map once and ask.
+ */
+
+/**
+ * Map each note path to its group, so the link-group rule can be evaluated
+ * against a target path without re-reading every note's frontmatter.
+ * @param {{path: string, group?: string}[]} notes
+ * @returns {Map<string, string>}
+ */
+export function buildPathGroupMap(notes) {
+  return new Map(notes.map((n) => [n.path, n.group ?? DEFAULT_GROUP]));
+}
+
+/**
+ * Predicate form of the link-group rule: may a note in `sourceGroup` carry a
+ * link to the note at `targetPath`? A target with no known group defaults to
+ * public (the same default the rest of the engine uses).
+ *
+ * @param {import("./groups.js").GroupsConfig} config
+ * @param {string} sourceGroup
+ * @param {string} targetPath
+ * @param {Map<string, string>} pathGroups - from buildPathGroupMap
+ */
+export function linkGroupAllows(config, sourceGroup, targetPath, pathGroups) {
+  return canLink(config, sourceGroup, pathGroups.get(targetPath) ?? DEFAULT_GROUP);
+}
+
+/**
+ * Keep only the link terms whose target the source note's group is allowed to
+ * link to. The single seam for "which targets may this note link to".
+ *
+ * @param {{term: string, path: string}[]} terms - sorted longest-term-first
+ * @param {string} sourceGroup
+ * @param {Map<string, string>} pathGroups - from buildPathGroupMap
+ * @param {import("./groups.js").GroupsConfig} config
+ * @returns {{term: string, path: string}[]}
+ */
+export function filterLinkableTerms(terms, sourceGroup, pathGroups, config) {
+  return terms.filter((t) => linkGroupAllows(config, sourceGroup, t.path, pathGroups));
+}
+
