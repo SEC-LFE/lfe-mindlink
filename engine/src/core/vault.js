@@ -80,32 +80,88 @@ export function safeReaddir(dir) {
 }
 
 /**
+ * The single recursive walker for the vault. It owns the recursion and the
+ * skip/reveal rules so they live in exactly one place; every public listing
+ * below is a thin collector over it.
+ *
+ * `filter(dir, childRel, entry)` decides what happens to each non-skipped
+ * entry and must return one of:
+ *   - "descend" : recurse into this directory (directories only)
+ *   - "collect" : pass to `collect`, do not recurse
+ *   - "both"    : collect AND recurse (used by the hidden-candidates scan)
+ *   - falsy     : skip
+ * When `filter` is omitted, directories are descended and files skipped.
+ *
+ * `collect(dir, childRel, entry)` is called for every entry `filter` returned
+ * "collect"/"both" for.
+ *
+ * Options:
+ *   - `revealed`  : Set of vault-relative folder paths ("" = root) that opt
+ *     dot-folders back into the walk (settings.js `revealedFolders`).
+ *   - `startRel`  : vault-relative folder to begin the walk in (default root).
+ *   - `maxDepth`  : maximum entry depth to consider (default Infinity). A
+ *     value of 1 lists only the direct children of `startRel`.
+ *   - `skip`      : predicate `(entry, childRel) => boolean` for "do not
+ *     consider this entry at all". Defaults to `skippable` (the vault's
+ *     hard-skip + reveal/dot rules); the hidden-candidates scan overrides it
+ *     to skip only `HARD_SKIP_DIRS`, so dot-folders stay discoverable.
+ */
+export function walk(vaultPath, { revealed, startRel = "", maxDepth = Infinity, filter, collect, skip } = {}) {
+  const isSkipped = skip ?? ((entry, childRel) => skippable(entry, childRel, revealed));
+  const startDir = startRel ? path.join(vaultPath, startRel) : vaultPath;
+  const visit = (dir, rel, depth) => {
+    for (const entry of safeReaddir(dir)) {
+      const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+      if (isSkipped(entry, childRel)) continue;
+      const decision = filter
+        ? filter(dir, childRel, entry)
+        : entry.isDirectory()
+          ? "descend"
+          : false;
+      if (decision === "collect" || decision === "both") {
+        if (depth + 1 <= maxDepth) collect?.(dir, childRel, entry);
+      }
+      if ((decision === "descend" || decision === "both") && entry.isDirectory()) {
+        if (maxDepth === Infinity || depth + 1 < maxDepth) {
+          visit(path.join(dir, entry.name), childRel, depth + 1);
+        }
+      }
+    }
+  };
+  visit(startDir, startRel, 0);
+}
+
+// File extensions the engine may pull into a note during ingestion. Shared
+// here so the ingest walker and the ingest-extensions guard use one source.
+export const INGESTIBLE_EXTS = new Set([".md", ".txt", ".pdf", ".docx"]);
+
+/**
  * Recursively list all .md files under the vault, as vault-relative paths.
  * `revealed` (Set of vault-relative folder paths, "" = root) opts specific
  * dot-folders back into indexing — see settings.js `revealedFolders`.
  */
 export function listMarkdownFiles(vaultPath, { revealed } = {}) {
   const out = [];
-  const walk = (dir, rel) => {
-    for (const entry of safeReaddir(dir)) {
-      if (entry.isDirectory()) {
-        const childRel = rel ? `${rel}/${entry.name}` : entry.name;
-        if (!skippable(entry, childRel, revealed)) walk(path.join(dir, entry.name), childRel);
-      } else if (entry.isFile() && entry.name.endsWith(".md")) {
-        out.push(path.relative(vaultPath, path.join(dir, entry.name)).split(path.sep).join("/"));
-      }
-    }
-  };
-  walk(vaultPath, "");
+  walk(vaultPath, {
+    revealed,
+    filter: (_dir, _childRel, entry) =>
+      entry.isDirectory() ? "descend" : entry.name.endsWith(".md") ? "collect" : false,
+    collect: (dir, _childRel, entry) =>
+      out.push(path.relative(vaultPath, path.join(dir, entry.name)).split(path.sep).join("/")),
+  });
   return out.sort();
 }
 
 /** Top-level folders of the vault (candidate homes for new notes). */
 export function listFolders(vaultPath, { revealed } = {}) {
-  return safeReaddir(vaultPath)
-    .filter((e) => e.isDirectory() && !skippable(e, e.name, revealed))
-    .map((e) => e.name)
-    .sort();
+  const out = [];
+  walk(vaultPath, {
+    revealed,
+    maxDepth: 1,
+    filter: (_dir, _childRel, entry) => (entry.isDirectory() ? "collect" : false),
+    collect: (_dir, _childRel, entry) => out.push(entry.name),
+  });
+  return out;
 }
 
 /**
@@ -115,16 +171,11 @@ export function listFolders(vaultPath, { revealed } = {}) {
  */
 export function listAllFolders(vaultPath, { revealed } = {}) {
   const out = [""];
-  const walk = (dir, rel) => {
-    for (const entry of safeReaddir(dir)) {
-      const childRel = rel ? `${rel}/${entry.name}` : entry.name;
-      if (entry.isDirectory() && !skippable(entry, childRel, revealed)) {
-        out.push(childRel);
-        walk(path.join(dir, entry.name), childRel);
-      }
-    }
-  };
-  walk(vaultPath, "");
+  walk(vaultPath, {
+    revealed,
+    filter: (_dir, _childRel, entry) => (entry.isDirectory() ? "both" : false),
+    collect: (_dir, childRel) => out.push(childRel),
+  });
   return out;
 }
 
@@ -133,20 +184,21 @@ export function listAllFolders(vaultPath, { revealed } = {}) {
  * rel "" means the vault root.
  */
 export function listFolderEntries(vaultPath, rel, { revealed } = {}) {
-  const abs = rel ? path.join(vaultPath, rel) : vaultPath;
   const dirs = [];
   const mdFiles = [];
   const otherFiles = [];
-  const hereRevealed = isRevealed(rel ?? "", revealed);
-  for (const entry of safeReaddir(abs)) {
-    if (entry.isDirectory()) {
-      const childRel = rel ? `${rel}/${entry.name}` : entry.name;
-      if (!skippable(entry, childRel, revealed)) dirs.push(entry.name);
-    } else if (entry.isFile() && (hereRevealed || !entry.name.startsWith("."))) {
-      (entry.name.endsWith(".md") ? mdFiles : otherFiles).push(entry.name);
-    }
-  }
-  dirs.sort(); mdFiles.sort(); otherFiles.sort();
+  walk(vaultPath, {
+    revealed,
+    startRel: rel ?? "",
+    maxDepth: 1,
+    filter: (_dir, _childRel, entry) => (entry.isDirectory() || entry.isFile() ? "collect" : false),
+    collect: (_dir, _childRel, entry) => {
+      (entry.isDirectory() ? dirs : entry.name.endsWith(".md") ? mdFiles : otherFiles).push(entry.name);
+    },
+  });
+  dirs.sort();
+  mdFiles.sort();
+  otherFiles.sort();
   return { dirs, mdFiles, otherFiles };
 }
 
@@ -159,24 +211,36 @@ export function listFolderEntries(vaultPath, rel, { revealed } = {}) {
  */
 export function scanHiddenCandidates(vaultPath) {
   const out = [];
-  const walk = (dir, rel) => {
-    const winHidden = winHiddenNames(dir);
-    for (const entry of safeReaddir(dir)) {
-      if (!entry.isDirectory() || HARD_SKIP_DIRS.has(entry.name)) continue;
-      const childRel = rel ? `${rel}/${entry.name}` : entry.name;
-      if (isDotName(entry.name) || winHidden.has(entry.name)) {
-        out.push(childRel);
-        // Hidden folders can contain their own subfolders; surface the
-        // whole subtree as candidates too (revealing one need not reveal
-        // nested siblings the user didn't ask for).
-        walk(path.join(dir, entry.name), childRel);
-      } else {
-        walk(path.join(dir, entry.name), childRel);
-      }
-    }
-  };
-  walk(vaultPath, "");
+  walk(vaultPath, {
+    // Only the hard-noise dirs are skipped here — dot-folders must reach the
+    // filter so they can be surfaced as hidden candidates.
+    skip: (entry) => HARD_SKIP_DIRS.has(entry.name),
+    filter: (dir, _childRel, entry) => {
+      if (!entry.isDirectory()) return false;
+      const winHidden = winHiddenNames(dir);
+      return isDotName(entry.name) || winHidden.has(entry.name) ? "both" : "descend";
+    },
+    collect: (_dir, childRel) => out.push(childRel),
+  });
   return out.sort();
+}
+
+/**
+ * Recursively list every file under `startRel` whose extension is ingestible
+ * (see INGESTIBLE_EXTS), as absolute paths. Shared by engine.ingestPath so the
+ * skip rules are owned by `walk` and never re-expressed. Returns absolute paths
+ * (matching the historical #walkIngestible contract the engine consumes).
+ */
+export function listIngestibleFiles(vaultPath, { startRel = "", revealed } = {}) {
+  const out = [];
+  walk(vaultPath, {
+    revealed,
+    startRel,
+    filter: (_dir, _childRel, entry) =>
+      entry.isDirectory() ? "descend" : INGESTIBLE_EXTS.has(path.extname(entry.name).toLowerCase()) ? "collect" : false,
+    collect: (dir, _childRel, entry) => out.push(path.join(dir, entry.name)),
+  });
+  return out;
 }
 
 /**
@@ -374,4 +438,31 @@ export function appendBacklink(vaultPath, targetRel, newNoteRelPath) {
  */
 export function isWikilinkable(relPath) {
   return !/[[\]#|^]/.test(relPath);
+}
+
+/**
+ * Render one index-entry bullet for a note/file path. Shared by the master
+ * index (#addToMasterIndex) and the folder-index Notes/Files sections
+ * (#folderIndexMarkdown) so the wikilinkability rule, the [[wikilink]] form,
+ * and the plain-text fallback stay expressed in exactly one place.
+ *
+ * Paths that can't be wikilinked (those containing [ ] # | ^ — see
+ * isWikilinkable, e.g. a Next.js `app/api/[id]/` route folder) are listed as
+ * plain text instead of a broken [[link]].
+ *
+ * The folder-index "## Folders" section's subfolder links (which point at a
+ * subfolder's own `index.md` or fall back to plain `name/`) are NOT shared —
+ * that formatting is folder-index-specific and stays in #folderIndexMarkdown.
+ *
+ * @param {string} relPath - vault-relative path, e.g. "AI/Security/zero-trust".
+ * @param {object} [opts]
+ * @param {string} [opts.name] - display text; defaults to the path's basename.
+ * @param {string} [opts.indent] - leading spaces prepended to the bullet.
+ * @returns {string} a single "- ..." bullet line (no trailing newline).
+ */
+export function renderIndexLink(relPath, { name, indent = "" } = {}) {
+  const label = name ?? relPath.split("/").pop();
+  return isWikilinkable(relPath)
+    ? `${indent}- [[${pathToWikilink(relPath)}]]`
+    : `${indent}- \`${label}\``;
 }
