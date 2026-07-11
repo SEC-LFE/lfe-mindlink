@@ -33,8 +33,9 @@ import {
   parseLinkmap,
   inlineLinkBody,
   buildPathGroupMap,
+  filterLinkableTerms,
 } from "./linker.js";
-import { GROUPS_FILE, resolveGroup } from "./groups.js";
+import { GROUPS_FILE, resolveGroup, DEFAULT_GROUP } from "./groups.js";
 
 // Shared index-path constants. These live here (not in engine.js) so the
 // Indexer is the single source of truth for "which files are index plumbing"
@@ -182,7 +183,8 @@ export class Indexer {
       const skipTargets = new Set(
         extractWikilinks(body).map((t) => resolveWikilink(t, allPaths)).filter(Boolean)
       );
-      const { body: linkedBody, linked } = inlineLinkBody(body, allowedTerms, { selfPath: note.path, skipTargets });
+      const eligible = filterLinkableTerms(terms, note.group ?? DEFAULT_GROUP, pathGroups, cfg);
+      const { body: linkedBody, linked } = inlineLinkBody(body, eligible, { selfPath: note.path, skipTargets });
       if (linked.length) {
         writeNoteFile(this.vaultPath, note.path, frontmatter + linkedBody);
         changed++;

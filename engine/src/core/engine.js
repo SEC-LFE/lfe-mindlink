@@ -21,7 +21,7 @@ import { embed, packVector } from "./embeddings.js";
 import { draftNotePrompt, editNotePrompt, chatIntentPrompt, ingestNotePrompt } from "./prompts.js";
 import { stripFences } from "./util.js";
 import { loadSettings } from "./settings.js";
-import { isAiRestricted, serializeGroups } from "./groups.js";
+import { isAiRestricted, isHiddenGroup, DEFAULT_GROUP, serializeGroups } from "./groups.js";
 import {
   listAllFolders,
   extractWikilinks,
@@ -322,16 +322,10 @@ export class Engine {
     this.sync();
     const q = query.trim().toLowerCase();
     if (!q) return [];
-    const hideGroups = hidden
-      ? null
-      : new Set(
-          [...this.groupsConfig().groups.entries()]
-            .filter(([, traits]) => traits.has("hidden"))
-            .map(([name]) => name)
-        );
     const hideFolders = hidden ? [] : (this.settings.hiddenFolders ?? []);
+    const cfg = hidden ? null : this.groupsConfig();
     const isHidden = (r) =>
-      (hideGroups && hideGroups.has(r.group ?? "public")) ||
+      (cfg && isHiddenGroup(cfg, r.group ?? DEFAULT_GROUP)) ||
       hideFolders.some((f) => f && (r.path === f || r.path.startsWith(f + "/")));
     const results = [];
     for (const note of this.listNotes()) {

@@ -1,0 +1,48 @@
+# CONTEXT.md — LFE Mindlink
+
+Ubiquitous language for the `lfe-mindlink` project. This file is the glossary the
+engineering skills read before exploring the codebase. It is intentionally a seed;
+`/domain-modeling` extends it lazily as terms and decisions get resolved.
+
+## What this product is
+
+An **AI-assisted, self-linking knowledge vault** ("the vault"): a personal, local-first
+knowledge base where notes are auto-linked by an AI linker. It runs as a Tauri desktop
+app — a Node engine (`engine/`), a web interface (`interface/`), and a Rust shell
+(`src-tauri/`) — and ships a terminal-side companion.
+
+## Glossary
+
+- **vault** — the user's whole knowledge store on disk; the top-level root directory of notes.
+- **note** — a single document in the vault (a markdown file). The atomic unit the UI renders
+  as a "dot" in the cloud and a "definition panel" in the reader.
+- **group / tag** — classification metadata attached to a note; groups and tags drive explorer
+  tree grouping, tag filters, and graph coloring. A group carries **traits** that govern two
+  independent policies: **link eligibility** (may a note in group G carry a link to a note in
+  group T — the `linker`'s `canLink` rule) and **visibility** (should a note be shown in search
+  / the graph — the `hidden` trait suppresses it behind a session-only reveal toggle).
+  `hidden` and `private` (ai-restricted) are traits, not separate link rules; eligibility and
+  visibility are distinct and must not be re-implemented as one check.
+- **wikilink** — an inline `[[link]]`-style reference from one note to another; the linker
+  resolves and maintains these. Rendered excerpt links refocus the cloud.
+- **cloud** — the immersive 3D field view of the vault (default face); every note is a dot,
+  positioned by a hand-rolled perspective renderer; depth-faded by link degree.
+- **workbench** — the alternate face (toggle `w`): topbar + explorer + center stage
+  (graph / reader / settings tabs) + chat/approvals dock + status bar. Shares all DOM/state
+  with the cloud.
+- **linker** — the engine subsystem that discovers, scores, and writes links between notes;
+  the "self-linking" core of the product.
+- **pending / approval queue** — AI-proposed edits (link suggestions, note edits) that wait
+  for the user's explicit approval before hitting disk. Amber = pending everywhere; nothing
+  happens on disk without an approval.
+- **chat / approvals dock** — the conversation surface with the AI and the queue of pending
+  turns (dashed + amber badges), separated as CHAT / APPROVALS side tabs.
+
+## Conventions the skills must follow
+
+- Follow the design system in `DESIGN.md`: one accent (teal) spent only on state, amber only
+  for pending, JetBrains Mono for every fact, Inter only for prose.
+- Every AI action on disk stays inspectable in the queue or chat log — no silent writes.
+- New UI must be built against CSS custom properties, never hardcoded colors.
+
+See `docs/agents/domain.md` for how skills consume this file and `docs/adr/` for decisions.

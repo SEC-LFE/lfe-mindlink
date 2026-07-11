@@ -221,9 +221,12 @@ export function proposeLinks(db, draft, { excludePath, max = 5, minScore = 2, co
 /**
  * Link-group rules are the same policy everywhere a note picks link targets:
  * a source note in group G may target a note in group T only if canLink(G, T)
- * holds. That predicate was re-implemented inline in Engine (approve,
- * applyLinkmap, autolinkNote, queueDraft→proposeLinks). These helpers are the
- * one place that policy lives; callers build a path→group map once and ask.
+ * holds. These helpers (filterLinkableTerms / linkGroupAllows / buildPathGroupMap)
+ * are the one place that policy lives; callers build a path→group map once and
+ * ask. Historically Engine.search and Indexer.#applyLinkmap re-implemented the
+ * rule inline (Engine.search read the raw traits Set; #applyLinkmap referenced
+ * an undefined `allowedTerms`) — both now route through these helpers (issue #14).
+ * approve(), autolinkNote(), and proposeLinks() already use this seam.
  */
 
 /**
