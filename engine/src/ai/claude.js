@@ -4,17 +4,21 @@ import { AIAdapter } from "./adapter.js";
 export class ClaudeAdapter extends AIAdapter {
   /**
    * @param {object} opts
-   * @param {string} opts.apiKey - reads from ANTHROPIC_API_KEY env var if omitted
-   * @param {string} [opts.model] - defaults to a current Claude model; confirm the
-   *   right model string against Anthropic's docs before shipping, since these change.
+   * @param {import("@anthropic-ai/sdk").Anthropic} opts.client - an Anthropic
+   *   client (transport). Callers own construction, so the API key comes from
+   *   config, not from `process.env` read here (issue #10).
+   * @param {string} [opts.model] - defaults to a current Claude model; confirm
+   *   the right model string against Anthropic's docs before shipping, since
+   *   these change.
    */
-  constructor({ apiKey, model } = {}) {
+  constructor({ client, model } = {}) {
     super();
-    this.client = new Anthropic({ apiKey: apiKey ?? process.env.ANTHROPIC_API_KEY });
+    if (!client) throw new Error("ClaudeAdapter requires a `client` (transport)");
+    this.client = client;
     this.model = model ?? "claude-sonnet-4-6";
   }
 
-  async generate(prompt, context = {}) {
+  async generate(prompt) {
     const message = await this.client.messages.create({
       model: this.model,
       max_tokens: 2000,
@@ -26,6 +30,6 @@ export class ClaudeAdapter extends AIAdapter {
       .map((block) => block.text)
       .join("\n");
 
-    return { content, provider: "claude" };
+    return { content };
   }
 }

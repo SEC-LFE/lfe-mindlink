@@ -18,7 +18,7 @@ export class MockAdapter extends AIAdapter {
     else if (prompt.includes("editing an existing note")) content = this.#edit(prompt);
     else if (prompt.includes("route requests")) content = this.#route(prompt);
     else content = "Mock response.";
-    return { content, provider: "mock" };
+    return { content };
   }
 
   #draft(prompt) {

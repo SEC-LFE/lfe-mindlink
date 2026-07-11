@@ -5,18 +5,22 @@ import { AIAdapter } from "./adapter.js";
 
 export class OllamaAdapter extends AIAdapter {
   /**
-   * @param {object} [opts]
-   * @param {string} [opts.baseUrl] - defaults to OLLAMA_HOST or localhost:11434
-   * @param {string} [opts.model]   - defaults to OLLAMA_MODEL or "llama3.1"
+   * @param {object} opts
+   * @param {string} opts.baseUrl  - the Ollama base URL (transport target).
+   * @param {Function} [opts.fetch] - injected fetch (transport); defaults to
+   *   the global fetch so callers can supply a mock for tests (issue #10).
+   * @param {string} [opts.model]   - model name to request.
    */
-  constructor({ baseUrl, model } = {}) {
+  constructor({ baseUrl, fetch, model } = {}) {
     super();
-    this.baseUrl = (baseUrl ?? process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434").replace(/\/$/, "");
-    this.model = model ?? process.env.OLLAMA_MODEL ?? "llama3.1";
+    if (!baseUrl) throw new Error("OllamaAdapter requires a `baseUrl`");
+    this.baseUrl = baseUrl.replace(/\/$/, "");
+    this.fetch = fetch ?? globalThis.fetch;
+    this.model = model;
   }
 
-  async generate(prompt, context = {}) {
-    const res = await fetch(`${this.baseUrl}/api/generate`, {
+  async generate(prompt) {
+    const res = await this.fetch(`${this.baseUrl}/api/generate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ model: this.model, prompt, stream: false }),
@@ -26,6 +30,6 @@ export class OllamaAdapter extends AIAdapter {
       throw new Error(`Ollama request failed (${res.status}): ${body.slice(0, 200)}`);
     }
     const data = await res.json();
-    return { content: data.response ?? "", provider: "ollama" };
+    return { content: data.response ?? "" };
   }
 }

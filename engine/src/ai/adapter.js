@@ -6,16 +6,14 @@
  * See plan Section 3 ("AI backend") and Section 9.1.
  *
  * @typedef {Object} GenerateResult
- * @property {string} content   - raw generated text (markdown, for note drafts)
- * @property {string} provider  - which backend produced this, e.g. "claude"
- */
-
-/**
- * @interface
- * generate(prompt: string, context?: object) -> Promise<GenerateResult>
+ * @property {string} content - raw generated text (markdown, for note drafts)
+ *
+ * The single method is `generate(prompt)`. The engine reads only `content`;
+ * there is no `provider` field (issue #10 — the engine never branched on it)
+ * and no `context` param (issue #10 — it was never passed or read).
  */
 export class AIAdapter {
-  async generate(_prompt, _context) {
+  async generate(_prompt) {
     throw new Error("generate() must be implemented by a concrete adapter");
   }
 }
