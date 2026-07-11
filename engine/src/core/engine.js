@@ -311,13 +311,30 @@ export class Engine {
    * Full-text search across the vault. Reads the actual .md files (they are
    * the source of truth) rather than the index, so content edited directly in
    * Obsidian is searchable immediately. Fine at personal-vault scale.
+   *
+   * @param {object} [opts]
+   *   - hidden: when false, drop results in hidden groups or hidden folders
+   *     (the engine owns group policy — issue #9 moved this filter here from
+   *     the client, which used to re-implement it against the returned graph).
    */
-  search(query) {
+  search(query, { hidden = true } = {}) {
     this.sync();
     const q = query.trim().toLowerCase();
     if (!q) return [];
+    const hideGroups = hidden
+      ? null
+      : new Set(
+          [...this.groupsConfig().groups.entries()]
+            .filter(([, traits]) => traits.has("hidden"))
+            .map(([name]) => name)
+        );
+    const hideFolders = hidden ? [] : (this.settings.hiddenFolders ?? []);
+    const isHidden = (r) =>
+      (hideGroups && hideGroups.has(r.group ?? "public")) ||
+      hideFolders.some((f) => f && (r.path === f || r.path.startsWith(f + "/")));
     const results = [];
     for (const note of this.listNotes()) {
+      if (!hidden && isHidden(note)) continue;
       const raw = readFileRaw(this.vaultPath, note.path);
       let score = 0;
       const matches = [];

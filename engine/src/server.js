@@ -108,7 +108,8 @@ export function startServer(vaultPath, { port = 7440, host = "127.0.0.1" } = {})
         return json(res, 200, engine.listApprovals());
       }
       if (route === "GET /api/search") {
-        return json(res, 200, engine.search(url.searchParams.get("q") ?? ""));
+        const hidden = url.searchParams.get("hidden") !== "0";
+        return json(res, 200, engine.search(url.searchParams.get("q") ?? "", { hidden }));
       }
       if (route === "GET /api/note") {
         const relPath = url.searchParams.get("path") ?? "";

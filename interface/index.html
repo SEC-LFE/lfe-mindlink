@@ -1756,6 +1756,9 @@
   <div class="close-row"><button id="keysClose">close</button></div>
 </dialog>
 
+<!-- Shared frontend module (issue #9): layout, markdown/wikilink rendering,
+     and hidden-group visibility — single-sourced for both frontends. -->
+  <script src="mindlink-ui.js"></script>
 <script>
 // When served over plain HTTP the engine is whatever origin served us (any
 // port). Inside the Tauri webview (tauri://localhost, http://tauri.localhost)
@@ -1855,13 +1858,8 @@ async function api(path, opts) {
 // localStorage): every launch starts with hidden notes hidden again.
 let showHidden = false;
 
-function hiddenGroupSet(graph) {
-  return new Set(
-    Object.entries(graph?.groups?.groups ?? {})
-      .filter(([, traits]) => traits.includes("hidden"))
-      .map(([name]) => name)
-  );
-}
+// Hidden-group set is now owned by the shared mindlink-ui module (issue #9).
+function hiddenGroupSet(graph) { return MindlinkUI.hiddenGroupSet(graph); }
 
 /** May a note in group `src` contain a link to one in `dst`? (mirrors engine) */
 function canLinkGroups(src, dst) {
@@ -1898,33 +1896,21 @@ function allHiddenFolders() {
   return new Set([...(state.rawGraph?.hiddenFolders ?? []), ...localHiddenFolders()]);
 }
 
+// Hidden-folder check now owned by the shared mindlink-ui module (issue #9).
 function isUnderHiddenFolder(notePath, hiddenSet) {
-  for (const f of hiddenSet) {
-    if (f && (notePath === f || notePath.startsWith(f + "/"))) return true;
-  }
-  return false;
+  return MindlinkUI.isUnderHiddenFolder(notePath, hiddenSet);
 }
 
-/** state.graph = state.rawGraph minus hidden-group notes and hidden-folder
- *  notes (unless revealed) — one shared reveal toggle covers both. */
+/** state.graph = state.rawGraph minus hidden-group + hidden-folder notes
+ *  (unless revealed). The visibility rule now lives in the shared
+ *  mindlink-ui module (issue #9); this keeps the UI toggle + button. */
 function applyHiddenFilter() {
   const raw = state.rawGraph;
   if (!raw) return;
-  const hiddenGroups = hiddenGroupSet(raw);
-  const hiddenFolders = allHiddenFolders();
-  const isHidden = (n) => hiddenGroups.has(n.group) || isUnderHiddenFolder(n.path, hiddenFolders);
-  const hiddenCount = raw.notes.filter(isHidden).length;
-  if (showHidden || !hiddenCount) {
-    state.graph = raw;
-  } else {
-    const visible = new Set(raw.notes.filter((n) => !isHidden(n)).map((n) => n.path));
-    state.graph = {
-      ...raw,
-      notes: raw.notes.filter((n) => visible.has(n.path)),
-      links: raw.links.filter((l) => visible.has(l.source) && visible.has(l.target)),
-      counts: { ...raw.counts, notes: visible.size },
-    };
-  }
+  const hiddenFolders = [...(raw.hiddenFolders ?? []), ...localHiddenFolders()];
+  const vis = MindlinkUI.applyVisibility(raw, { showHidden, hiddenFolders });
+  const hiddenCount = raw.notes.length - vis.notes.length;
+  state.graph = vis;
   const btn = $("hiddenToggle");
   btn.style.display = hiddenCount ? "" : "none";
   btn.classList.toggle("on", showHidden);
@@ -2396,12 +2382,10 @@ async function runSearch(query) {
 
   let hits;
   try {
-    hits = await api(`/api/search?q=${encodeURIComponent(q)}`);
-    if (!showHidden) {
-      const hiddenGroups = hiddenGroupSet(state.rawGraph);
-      const hiddenFolders = allHiddenFolders();
-      hits = hits.filter((r) => !hiddenGroups.has(r.group ?? "public") && !isUnderHiddenFolder(r.path, hiddenFolders));
-    }
+    // Hidden-group filtering moved to the engine seam (issue #9): the
+    // ?hidden=0 param filters server-side, so we no longer re-implement it
+    // client-side. showHidden reveals everything.
+    hits = await api(`/api/search?q=${encodeURIComponent(q)}&hidden=${showHidden ? 1 : 0}`);
     hits = hits.filter(noteMatchesFilter);
   } catch (err) {
     const row = document.createElement("div");
@@ -2509,57 +2493,17 @@ function colA(hex, a) {
 }
 
 // Deterministic seed on a jittered sphere so layouts are stable per path.
-function hash01(str, salt) {
-  let h = 2166136261 ^ salt;
-  for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
-  return ((h >>> 0) % 100000) / 100000;
-}
-function seedPos(id) {
-  const u = hash01(id, 1) * 2 - 1, t = hash01(id, 2) * Math.PI * 2, r = 150 + hash01(id, 3) * 110;
-  const s = Math.sqrt(1 - u * u);
-  return { x: r * s * Math.cos(t), y: r * u * 0.8, z: r * s * Math.sin(t) };
-}
+// Now owned by the shared mindlink-ui module (issue #9); kept as a thin
+// delegate so existing call sites are untouched.
+function hash01(str, salt) { return MindlinkUI.hash01(str, salt); }
+function seedPos(id) { return MindlinkUI.seedPos(id); }
 
 // 3D force layout; same spirit as the old 2D one, third axis added.
 // Iterations scale down for big vaults so a device-root graph stays snappy.
+// Now delegated to the shared mindlink-ui module (issue #9) — the simulation
+// lives there so a layout fix is made once.
 function layout3d(nodes, edges) {
-  const idx = new Map(nodes.map((n, i) => [n.id, i]));
-  const pos = nodes.map((n) => {
-    const prev = state.positions.get(n.id);
-    return prev && "z" in prev ? { ...prev } : seedPos(n.id);
-  });
-  const N = nodes.length, K = 120;
-  const settled = nodes.every((n) => state.positions.has(n.id) && "z" in state.positions.get(n.id));
-  const ITERS = Math.max(12, Math.round((settled ? 30 : 200) * Math.min(1, 250 / Math.max(N, 1))));
-  for (let it = 0; it < ITERS; it++) {
-    const f = pos.map(() => ({ x: 0, y: 0, z: 0 }));
-    for (let i = 0; i < N; i++) {
-      for (let j = i + 1; j < N; j++) {
-        let dx = pos[i].x - pos[j].x, dy = pos[i].y - pos[j].y, dz = pos[i].z - pos[j].z;
-        const d = Math.hypot(dx, dy, dz) || 1;
-        const rep = (K * K) / (d * d) * 2.2;
-        dx /= d; dy /= d; dz /= d;
-        f[i].x += dx * rep; f[i].y += dy * rep; f[i].z += dz * rep;
-        f[j].x -= dx * rep; f[j].y -= dy * rep; f[j].z -= dz * rep;
-      }
-    }
-    for (const e of edges) {
-      const a = idx.get(e.a), b = idx.get(e.b);
-      if (a === undefined || b === undefined) continue;
-      const dx = pos[b].x - pos[a].x, dy = pos[b].y - pos[a].y, dz = pos[b].z - pos[a].z;
-      const d = Math.hypot(dx, dy, dz) || 1;
-      const att = (d - K) * 0.016 * K * 0.08;
-      f[a].x += dx / d * att; f[a].y += dy / d * att; f[a].z += dz / d * att;
-      f[b].x -= dx / d * att; f[b].y -= dy / d * att; f[b].z -= dz / d * att;
-    }
-    const cool = 1 - it / ITERS;
-    const cl = (v) => Math.max(-9, Math.min(9, v));
-    for (let i = 0; i < N; i++) {
-      f[i].x -= pos[i].x * 0.005; f[i].y -= pos[i].y * 0.008; f[i].z -= pos[i].z * 0.005;
-      pos[i].x += cl(f[i].x) * cool; pos[i].y += cl(f[i].y) * cool; pos[i].z += cl(f[i].z) * cool;
-    }
-  }
-  nodes.forEach((n, i) => state.positions.set(n.id, pos[i]));
+  return MindlinkUI.forceLayout(nodes, edges, { dim: 3, positions: state.positions });
 }
 
 /** Frame the whole cloud: pick a camera distance where the layout's
@@ -2583,15 +2527,10 @@ function fitCloud() {
   cloud.cam.dist = Math.max(300, Math.min(1400, (r + 70) * 640 / (view * 0.4)));
 }
 
-/** Cloud label: the note's title (folder indexes read as their folder,
- *  not eight identical "index" dots), falling back to the basename. */
-function noteLabel(n) {
-  const base = n.path.split("/").pop().replace(/\.md$/, "");
-  if (base.toLowerCase() === "index") {
-    return n.title || n.path.split("/").slice(-2, -1)[0] || base;
-  }
-  return n.title || base;
-}
+// Cloud label: the note's title (folder indexes read as their folder, not
+// eight identical "index" dots), falling back to the basename. Owned by the
+// shared mindlink-ui module (issue #9); index uses the title-first variant.
+function noteLabel(n) { return MindlinkUI.noteLabel(n, true); }
 
 // Section colors (reference behavior): each top-level folder is a
 // "section" and takes one of the dictionary's seven vivid colors, in
@@ -3243,56 +3182,13 @@ REDUCED.addEventListener?.("change", requestCloudFrame);
 cloudMaterials();
 window.__cloudInit = true;
 
-// ------------------------------------------------------------- markdown
-/** Tiny markdown renderer: enough for vault notes (headings, lists, bold,
- *  code, [[wikilinks]]). Content is HTML-escaped first. */
-function mdToHtml(raw) {
-  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
-  let body = raw;
-  const fm = raw.match(/^---\n[\s\S]*?\n---\n?/);
-  if (fm) body = raw.slice(fm[0].length);
-
-  let html = "", inList = false, inCode = false;
-  for (const line of esc(body).split("\n")) {
-    if (line.startsWith("```")) {
-      if (inList) { html += "</ul>"; inList = false; }
-      inCode = !inCode;
-      html += inCode ? "<pre>" : "</pre>";
-      continue;
-    }
-    if (inCode) { html += line + "\n"; continue; }
-    let l = line
-      .replace(/`([^`]+)`/g, "<code>$1</code>")
-      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
-      .replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g,
-        (_, t, alias) => `<span class="wl" role="link" tabindex="0" data-target="${t.trim().replace(/"/g, "&quot;")}">${alias ?? t.trim()}</span>`);
-    if (/^- /.test(l)) {
-      if (!inList) { html += "<ul>"; inList = true; }
-      html += `<li>${l.slice(2)}</li>`;
-      continue;
-    }
-    if (inList) { html += "</ul>"; inList = false; }
-    if (/^### /.test(l)) html += `<h3>${l.slice(4)}</h3>`;
-    else if (/^## /.test(l)) html += `<h2>${l.slice(3)}</h2>`;
-    else if (/^# /.test(l)) html += `<h1>${l.slice(2)}</h1>`;
-    else if (l.trim() !== "") html += `<p>${l}</p>`;
-  }
-  if (inList) html += "</ul>";
-  if (inCode) html += "</pre>";
-  return html;
-}
+// Tiny markdown renderer: enough for vault notes. Now owned by the shared
+function mdToHtml(raw) { return MindlinkUI.mdToHtml(raw); }
 
 /** Resolve a wikilink target to an indexed note path (Obsidian-style:
  *  exact path first, then basename). */
 function resolveWikilinkUI(target) {
-  const notes = state.graph?.notes ?? [];
-  const want = (target.endsWith(".md") ? target : target + ".md").toLowerCase();
-  const base = want.split("/").pop();
-  return (
-    notes.find((n) => n.path.toLowerCase() === want)?.path ??
-    notes.find((n) => n.path.toLowerCase().split("/").pop() === base)?.path ??
-    null
-  );
+  return MindlinkUI.resolveWikilink(target, state.graph?.notes ?? []);
 }
 
 // ------------------------------------------------------------- group editor
