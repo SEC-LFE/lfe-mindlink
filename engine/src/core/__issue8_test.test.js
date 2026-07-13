@@ -23,6 +23,7 @@ import { Settings } from "./settingsController.js";
 import { Ingest } from "./ingest.js";
 import { FolderIndexer } from "./folderIndexer.js";
 import { NoteEdit } from "./noteEdit.js";
+import { Query } from "./query.js";
 // Adapter stub: returns a deterministic draft so we can exercise queue + approve
 // without a real provider. The draft carries frontmatter title + a body that
 const draft = "---\ntitle: New Note\ntags: [seed]\n---\nA note that mentions [[AI/a]].\n";
@@ -71,6 +72,7 @@ assert.ok(engine.settingsCtl instanceof Settings, "Engine wires a Settings contr
 assert.ok(engine.ingest instanceof Ingest, "Engine wires an Ingest controller");
 assert.ok(engine.folders instanceof FolderIndexer, "Engine wires a FolderIndexer controller");
 assert.ok(engine.notes instanceof NoteEdit, "Engine wires a NoteEdit controller (issue #15)");
+assert.ok(engine.query instanceof Query, "Engine wires a Query controller (issue #17)");
 assert.ok(engine.indexer instanceof Indexer, "Engine wires an Indexer seam");
 
 // approve() delegates: inject a stub ApprovalQueue on a SEPARATE Engine instance

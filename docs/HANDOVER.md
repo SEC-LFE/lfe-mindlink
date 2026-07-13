@@ -40,6 +40,9 @@ engine/src/core/engine.js   Engine class — the facade; orchestrates sync,
                             modules below.
 engine/src/core/noteEdit.js  Existing-note edits: editNote (AI-consent gate),
                             saveNote, setTags, autolinkNote — delegated from Engine.
+engine/src/core/query.js     Read-model assembly: search (full-text scoring +
+                            hidden-group/folder filtering) and getGraph
+                            (notes/links/pending/folders) — delegated from Engine.
 engine/src/core/vault.js    File-level helpers: read/write notes, parse
                             frontmatter, extract/resolve wikilinks, slugify.
 engine/src/core/groupsController.js  Link-group + group/folder frontmatter edits

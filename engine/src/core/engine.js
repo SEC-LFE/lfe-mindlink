@@ -17,12 +17,13 @@ import { Settings } from "./settingsController.js";
 import { Ingest } from "./ingest.js";
 import { FolderIndexer } from "./folderIndexer.js";
 import { NoteEdit } from "./noteEdit.js";
+import { Query } from "./query.js";
 import { embed, packVector } from "./embeddings.js";
 import { draftNotePrompt, chatIntentPrompt, ingestNotePrompt } from "./prompts.js";
 import { stripFences } from "./util.js";
 import { loadSettings } from "./settings.js";
-import { isAiRestricted, isHiddenGroup, DEFAULT_GROUP, serializeGroups } from "./groups.js";
-import { listAllFolders, readFileRaw } from "./vault.js";
+import { isAiRestricted } from "./groups.js";
+import { readFileRaw } from "./vault.js";
 
 export class Engine {
   /**
@@ -67,6 +68,7 @@ export class Engine {
       get settings() { return engine.settings; },
       set settings(v) { engine.settings = v; },
       get engine() { return engine; },
+      get approvals() { return engine.approvals; },
       adapter: () => engine.adapter(),
       ensureEmbeddings: () => engine.ensureEmbeddings(),
       groupsConfig: () => engine.groupsConfig(),
@@ -78,6 +80,7 @@ export class Engine {
     this.settingsCtl = new Settings(ctx);
     this.folders = new FolderIndexer(ctx);
     this.ingest = new Ingest(ctx);
+    this.query = new Query(ctx);
     this.notes = new NoteEdit(ctx);
   }
   /**
@@ -210,65 +213,12 @@ export class Engine {
    *     (the engine owns group policy — issue #9 moved this filter here from
    *     the client, which used to re-implement it against the returned graph).
    */
-  search(query, { hidden = true } = {}) {
-    this.sync();
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-    const hideFolders = hidden ? [] : (this.settings.hiddenFolders ?? []);
-    const cfg = hidden ? null : this.groupsConfig();
-    const isHidden = (r) =>
-      (cfg && isHiddenGroup(cfg, r.group ?? DEFAULT_GROUP)) ||
-      hideFolders.some((f) => f && (r.path === f || r.path.startsWith(f + "/")));
-    const results = [];
-    for (const note of this.listNotes()) {
-      if (!hidden && isHidden(note)) continue;
-      const raw = readFileRaw(this.vaultPath, note.path);
-      let score = 0;
-      const matches = [];
-      if (note.title.toLowerCase().includes(q)) score += 5;
-      if (note.path.toLowerCase().includes(q)) score += 3;
-      for (const tag of note.tags) if (tag.includes(q)) score += 3;
-      const lines = raw.split("\n");
-      for (let i = 0; i < lines.length && matches.length < 3; i++) {
-        const idx = lines[i].toLowerCase().indexOf(q);
-        if (idx === -1) continue;
-        // Trim long lines to a window around the first hit.
-        const start = Math.max(0, idx - 40);
-        matches.push({ line: i + 1, text: lines[i].trim().slice(Math.max(0, start - 0), start + 120).trim() });
-        score += 1;
-      }
-      if (score > 0) results.push({ path: note.path, title: note.title, tags: note.tags, group: note.group, score, matches });
-    }
-    return results.sort((a, b) => b.score - a.score);
-  }
+  search(query, opts) { return this.query.search(query, opts); }
 
   // ---------------------------------------------------------------- graph & chat
 
   /** Everything the interface's graph view needs, in one call. */
-  getGraph() {
-    this.sync();
-    const notes = this.listNotes();
-    const links = this.db
-      .prepare(
-        `SELECT s.path AS source, t.path AS target
-           FROM links l
-           JOIN notes s ON s.id = l.source_note_id
-           JOIN notes t ON t.id = l.target_note_id`
-      )
-      .all();
-    const pending = this.listApprovals("pending");
-    const revealed = new Set(this.settings.revealedFolders ?? []);
-    return {
-      notes,
-      links,
-      pending,
-      groups: serializeGroups(this.groupsConfig()),
-      counts: { notes: notes.length, links: links.length, pending: pending.length },
-      folders: listAllFolders(this.vaultPath, { revealed }).filter((f) => f !== ""),
-      hiddenFolders: this.settings.hiddenFolders ?? [],
-      revealedFolders: this.settings.revealedFolders ?? [],
-    };
-  }
+  getGraph() { return this.query.getGraph(); }
 
   /**
    * Natural-language entry point for the chat panel. Routes to the SAME
