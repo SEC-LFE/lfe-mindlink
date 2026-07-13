@@ -10,28 +10,19 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { openDb } from "../../db/index.js";
 import { getAdapter } from "../ai/index.js";
-import { proposeLinks, inlineLinkBody, buildLinkTerms, filterLinkableTerms, buildPathGroupMap } from "./linker.js";
-import { Indexer, MASTER_INDEX, LINKMAP_FILE } from "./indexer.js";
+import { Indexer } from "./indexer.js";
 import { ApprovalQueue } from "./approvalQueue.js";
 import { Groups } from "./groupsController.js";
 import { Settings } from "./settingsController.js";
 import { Ingest } from "./ingest.js";
 import { FolderIndexer } from "./folderIndexer.js";
+import { NoteEdit } from "./noteEdit.js";
 import { embed, packVector } from "./embeddings.js";
-import { draftNotePrompt, editNotePrompt, chatIntentPrompt, ingestNotePrompt } from "./prompts.js";
+import { draftNotePrompt, chatIntentPrompt, ingestNotePrompt } from "./prompts.js";
 import { stripFences } from "./util.js";
 import { loadSettings } from "./settings.js";
 import { isAiRestricted, isHiddenGroup, DEFAULT_GROUP, serializeGroups } from "./groups.js";
-import {
-  listAllFolders,
-  extractWikilinks,
-  resolveWikilink,
-  readFileRaw,
-  writeNoteFile,
-  splitFrontmatter,
-  setFrontmatterField,
-  normalizeTags,
-} from "./vault.js";
+import { listAllFolders, readFileRaw } from "./vault.js";
 
 export class Engine {
   /**
@@ -87,6 +78,7 @@ export class Engine {
     this.settingsCtl = new Settings(ctx);
     this.folders = new FolderIndexer(ctx);
     this.ingest = new Ingest(ctx);
+    this.notes = new NoteEdit(ctx);
   }
   /**
    * Resolve (lazily) the AI adapter: an injected one for tests, otherwise the
@@ -193,118 +185,18 @@ export class Engine {
    * error carries code AI_CONSENT_REQUIRED so interfaces can offer that.
    */
   async editNote(relPath, instruction, { allowPrivate = false } = {}) {
-    this.sync();
-    const abs = path.join(this.vaultPath, relPath);
-    if (!fs.existsSync(abs)) throw new Error(`No such note in vault: ${relPath}`);
-
-    const cfg = this.groupsConfig();
-    const group = this.noteGroup(relPath, cfg);
-    if (isAiRestricted(cfg, group) && !allowPrivate) {
-      const err = new Error(`"${relPath}" is in the ${group} group — sending it to the AI needs your approval`);
-      err.code = "AI_CONSENT_REQUIRED";
-      err.group = group;
-      throw err;
-    }
-
-    const before = readFileRaw(this.vaultPath, relPath);
-    const ai = await this.adapter();
-    const { content: raw } = await ai.generate(editNotePrompt({ path: relPath, content: before, instruction }));
-    const after = stripFences(raw);
-    if (!after.trim()) throw new Error("Adapter returned empty content; edit aborted, file untouched");
-    if (after.trim() === before.trim()) return { path: relPath, before, after: before, changed: false };
-
-    writeNoteFile(this.vaultPath, relPath, after);
-    this.sync(); // re-index the changed title/tags/links immediately
-    await this.ensureEmbeddings(); // keep this note's semantic vector current
-    return { path: relPath, before, after, changed: true };
+    return this.notes.editNote(relPath, instruction, { allowPrivate });
   }
 
-  /**
-   * Manual save from the interface's raw editor. Same two-tier rule as
-   * editNote (plan Section 4.3): existing files only — this must never
-   * become a backdoor for creating new files without approval.
-   */
-  saveNote(relPath, content) {
-    const abs = path.join(this.vaultPath, relPath);
-    if (!abs.startsWith(this.vaultPath)) throw new Error(`Path escapes the vault: ${relPath}`);
-    if (!fs.existsSync(abs)) throw new Error(`No such note in vault: ${relPath} (new files must go through the approval queue)`);
-    if (!content || !content.trim()) throw new Error("Refusing to save empty content; delete the file manually if that's intended");
-    const before = readFileRaw(this.vaultPath, relPath);
-    if (content.trim() === before.trim()) return { path: relPath, changed: false };
-    writeNoteFile(this.vaultPath, relPath, content);
-    this.sync();
-    return { path: relPath, changed: true };
-  }
+  saveNote(relPath, content) { return this.notes.saveNote(relPath, content); }
 
-  /**
-   * Replace the tag list of an EXISTING note. An edit to existing content,
-   * so it applies immediately — no queue (plan §4.3). Only the `tags:` entry
-   * of the frontmatter is rewritten; the rest of the block is preserved
-   * verbatim (re-serializing via gray-matter mangles unquoted dates — see
-   * autolinkNote).
-   */
-  setTags(relPath, tags) {
-    const abs = path.join(this.vaultPath, relPath);
-    if (!abs.startsWith(this.vaultPath)) throw new Error(`Path escapes the vault: ${relPath}`);
-    if (!fs.existsSync(abs)) throw new Error(`No such note in vault: ${relPath}`);
+  setTags(relPath, tags) { return this.notes.setTags(relPath, tags); }
 
-    const clean = normalizeTags(tags);
-    // Bracketed inline YAML list — `tags: ["x", "y"]` — so the value parses
-    // back as an array (the original setTags behaviour). An unbracketed
-    // `tags: "x", "y"` would parse as a single string and break parseNote.
-    const tagsValue = `[${clean.map((t) => JSON.stringify(t)).join(", ")}]`;
-    const { changed } = setFrontmatterField(this.vaultPath, relPath, "tags", tagsValue);
-    if (changed) this.sync(); // pick the new tags up into the index
-    return { path: relPath, tags: clean, changed };
-  }
-
-  /**
-   * Set (or clear) the link group of an EXISTING note. Like setTags, only the
-   * `group:` frontmatter entry is rewritten — the rest of the block is kept
-   * verbatim. An empty/null group removes the entry, so the note falls back
-   * to its folder default from groups.md (else public).
-   */
   // ---- Groups: delegated to the Groups controller (issue #8) ----
   setGroup(relPath, group) { return this.groups.setGroup(relPath, group); }
   setFolderGroup(folder, group, opts) { return this.groups.setFolderGroup(folder, group, opts); }
 
-  /**
-   * Wikipedia-style inline linking for an EXISTING note: first mention of
-   * any known note's title/name in the body becomes an inline [[link|term]].
-   * An edit to an existing file, so it applies immediately (plan §4.3).
-   */
-  autolinkNote(relPath) {
-    this.sync();
-    const abs = path.join(this.vaultPath, relPath);
-    if (!fs.existsSync(abs)) throw new Error(`No such note in vault: ${relPath}`);
-
-    const raw = readFileRaw(this.vaultPath, relPath);
-    // Preserve the original frontmatter block verbatim — re-serializing via
-    // gray-matter mangles things like unquoted dates.
-    const { frontmatter, body } = splitFrontmatter(raw);
-
-    const notes = this.listNotes();
-    const allPaths = notes.map((n) => n.path);
-    // Wikipedia rule: a target the body already links to isn't linked again.
-    const skipTargets = new Set(
-      extractWikilinks(body).map((t) => resolveWikilink(t, allPaths)).filter(Boolean)
-    );
-    // Link-group rules: only offer targets this note's group may link to.
-    const cfg = this.groupsConfig();
-    const sourceGroup = this.noteGroup(relPath, cfg);
-    const terms = filterLinkableTerms(
-      buildLinkTerms(notes, { excludePaths: [MASTER_INDEX] }),
-      sourceGroup,
-      buildPathGroupMap(notes),
-      cfg
-    );
-    const { body: linkedBody, linked } = inlineLinkBody(body, terms, { selfPath: relPath, skipTargets });
-
-    if (!linked.length) return { path: relPath, linked: [], changed: false };
-    writeNoteFile(this.vaultPath, relPath, frontmatter + linkedBody);
-    this.sync(); // pick the new inline links up as graph edges
-    return { path: relPath, linked, changed: true };
-  }
+  autolinkNote(relPath) { return this.notes.autolinkNote(relPath); }
 
   // ---------------------------------------------------------------- search
 
@@ -417,21 +309,5 @@ export class Engine {
       }
     }
     return { type: "reply", reply: intent.reply ?? "I couldn't classify that request — try rephrasing." };
-  }
-}
-
-function hydrateQueueRow(row) {
-  return {
-    ...row,
-    proposed_tags: safeJson(row.proposed_tags, []),
-    proposed_links: safeJson(row.proposed_links, []),
-  };
-}
-
-function safeJson(text, fallback) {
-  try {
-    return JSON.parse(text) ?? fallback;
-  } catch {
-    return fallback;
   }
 }

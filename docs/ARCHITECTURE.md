@@ -44,12 +44,13 @@ rule of the whole system.
 
 | Piece | File(s) | Role |
 |---|---|---|
-| Engine | `engine/src/core/engine.js` | The single call surface: both interfaces call its methods and neither duplicates business logic. It is a **facade** — orchestration lives here, but the policies are owned by the modules it delegates to (link-group/frontmatter rules in `linker.js` per issue #2, vault primitives in `vault.js`, scoring in `linker.js`, embeddings in `embeddings.js`, the AI adapter seam in `ai/`). Note: `Engine` is currently a large class flagged for further decomposition into sub-controllers (Settings, Indexer, ApprovalQueue, Ingest, FolderIndexer) — see the depth audit. |
+| Engine | `engine/src/core/engine.js` | The single call surface: both interfaces call its methods and neither duplicates business logic. It is a **facade** — orchestration lives here, but the policies are owned by the sub-controllers it delegates to (Settings, Indexer, Groups, ApprovalQueue, Ingest, FolderIndexer, NoteEdit — see the depth audit). |
 | Vault helpers | `engine/src/core/vault.js` | File-level primitives: list/parse notes, frontmatter, wikilink extraction/resolution, slugify, safe writes. |
 | Linker | `engine/src/core/linker.js` | Scores candidate links for a draft (see §5). |
 | Embeddings | `engine/src/core/embeddings.js` | Local semantic vectors via transformers.js; pack/unpack for SQLite BLOBs. |
 | Prompts | `engine/src/core/prompts.js` | Provider-neutral prompt templates (draft, edit, ingest-summarize, chat-intent routing). |
 | Settings | `engine/src/core/settings.js` | Per-vault runtime settings, JSON file in `.mindlink/`. |
+| NoteEdit | `engine/src/core/noteEdit.js` | All mutations of an EXISTING note: `editNote` (AI-consent gate), `saveNote`, `setTags`, `autolinkNote`. Frontmatter edits share the `setFrontmatterField` + re-sync sequence with `Groups.setGroup` (issue #15). |
 | AI adapters | `engine/src/ai/` | `AIAdapter` base + Claude, Ollama, Mock implementations behind one `generate(prompt)` interface; picked by a factory. |
 | DB | `engine/db/schema.sql`, `engine/db/index.js` | SQLite open/init + in-place migration for older databases. |
 | CLI | `engine/src/cli.js` | Commander commands, one thin action per Engine method. See `CLI.md`. |

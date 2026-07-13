@@ -30,15 +30,20 @@ sidecar process for a native desktop shell. AI access goes through an
 Ollama, Mock — selected via `MINDLINK_PROVIDER`. `Engine` is a facade: it
 delegates link-group/frontmatter policy to `linker.js`, vault primitives to
 `vault.js`, scoring to `linker.js`, and embeddings to `embeddings.js` (issue #2
-extracted the link-group rules into `linker.js`; further `Engine` decomposition
-into sub-controllers is tracked but not yet done).
+extracted the link-group rules into `linker.js`; the `Engine` facade is
+decomposed into sub-controllers (Settings, Indexer, Groups, ApprovalQueue,
+Ingest, FolderIndexer, NoteEdit) behind a shared `ctx` (issues #8, #15).
 
 engine/src/core/engine.js   Engine class — the facade; orchestrates sync,
                             addNote, approve, discard, editNote, search,
                             chat, getGraph, but delegates policies to the
                             modules below.
+engine/src/core/noteEdit.js  Existing-note edits: editNote (AI-consent gate),
+                            saveNote, setTags, autolinkNote — delegated from Engine.
 engine/src/core/vault.js    File-level helpers: read/write notes, parse
                             frontmatter, extract/resolve wikilinks, slugify.
+engine/src/core/groupsController.js  Link-group + group/folder frontmatter edits
+                            (setGroup/setFolderGroup); the other frontmatter-edit owner.
 engine/src/core/linker.js   Link scoring: tag/keyword overlap blended with
                             semantic similarity from local embeddings
                             (transformers.js, fully offline after first
