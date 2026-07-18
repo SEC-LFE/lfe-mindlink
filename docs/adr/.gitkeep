@@ -1,0 +1,21 @@
+# ADR directory
+
+Architecture Decision Records for lfe-mindlink live here. One file per decision,
+numbered sequentially (`0001-*.md`). See `docs/agents/domain.md` for how skills read ADRs.
+
+Format (recommended):
+```
+# ADR-000N: <Title>
+
+## Status
+Proposed | Accepted | Deprecated | Superseded by ADR-00XX
+
+## Context
+What problem we're solving and why now.
+
+## Decision
+What we decided.
+
+## Consequences
+Trade-offs, upsides, downsides.
+```

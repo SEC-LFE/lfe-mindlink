@@ -128,6 +128,39 @@ export function startServer(vaultPath, { port = 7440, host = "127.0.0.1" } = {})
       if (route === "POST /api/index-folders") {
         return json(res, 200, engine.generateFolderIndexes());
       }
+      if (route === "GET /api/reset/candidates") {
+        return json(res, 200, engine.listResetCandidates());
+      }
+      if (route === "POST /api/reset") {
+        const { paths } = await readBody(req);
+        if (!Array.isArray(paths)) return json(res, 400, { error: "paths (array) is required" });
+        try {
+          return json(res, 200, engine.resetGenerated(paths));
+        } catch (err) {
+          return json(res, 400, { error: err.message });
+        }
+      }
+      if (route === "POST /api/wipe") {
+        const { paths } = await readBody(req);
+        if (!Array.isArray(paths) || !paths.length) {
+          return json(res, 400, { error: "paths (non-empty array) is required" });
+        }
+        try {
+          return json(res, 200, engine.wipeNotes(paths));
+        } catch (err) {
+          return json(res, 400, { error: err.message });
+        }
+      }
+      if (route === "POST /api/wipe-all") {
+        // Destructive: deletes every .md note + generated artifacts + the
+        // index cache, leaving .mindlink config + groups.md so the engine
+        // stays functional. The client must confirm before calling.
+        try {
+          return json(res, 200, engine.wipeEntireVault());
+        } catch (err) {
+          return json(res, 500, { error: err.message });
+        }
+      }
       if (route === "POST /api/chat") {
         const { message } = await readBody(req);
         if (!message) return json(res, 400, { error: "message is required" });

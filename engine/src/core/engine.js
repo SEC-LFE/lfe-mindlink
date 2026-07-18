@@ -24,6 +24,7 @@ import { stripFences } from "./util.js";
 import { loadSettings } from "./settings.js";
 import { isAiRestricted } from "./groups.js";
 import { readFileRaw } from "./vault.js";
+import { Reset } from "./reset.js";
 
 export class Engine {
   /**
@@ -81,6 +82,7 @@ export class Engine {
     this.folders = new FolderIndexer(ctx);
     this.ingest = new Ingest(ctx);
     this.query = new Query(ctx);
+    this.reset = new Reset(ctx);
     this.notes = new NoteEdit(ctx);
   }
   /**
@@ -174,6 +176,12 @@ export class Engine {
   discard(id) { return this.approvals.discard(id); }
   approveMany(ids) { return this.approvals.approveMany(ids); }
   discardMany(ids) { return this.approvals.discardMany(ids); }
+
+  // ---- Reset: delegated to the Reset controller ----
+  listResetCandidates() { return this.reset.listCandidates(); }
+  resetGenerated(relPaths) { return this.reset.resetGenerated(relPaths); }
+  wipeNotes(relPaths) { return this.reset.wipeNotes(relPaths); }
+  wipeEntireVault() { return this.reset.wipeEntireVault(); }
   // ---- Folder indexes: delegated to the FolderIndexer controller (issue #8) ----
   generateFolderIndexes() { return this.folders.generateFolderIndexes(); }
   // ---------------------------------------------------------------- edit (immediate)

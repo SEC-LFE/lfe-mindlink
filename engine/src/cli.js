@@ -388,6 +388,54 @@ program
       }
     })
   );
+program
+  .command("reset")
+  .description("Remove mindlink-generated artifacts (folder/master index.md, linkmap.md, .mindlink cache). NEVER touches your notes. Use --all or repeat --path.")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .option("--all", "remove every generated artifact")
+  .option("--path <relPath>", "remove this specific generated file (repeatable)", (v, prev = []) => [...prev, v], [])
+  .action(
+    withEngine(async (engine, opts) => {
+      const { generated } = engine.listResetCandidates();
+      if (!generated.length) {
+        console.log("Nothing generated to reset.");
+        return;
+      }
+      const chosen = opts.all ? generated.map((g) => g.relPath) : opts.path;
+      if (!chosen.length) {
+        console.log("Generated artifacts (use --all, or --path <rel> repeatedly):");
+        for (const g of generated) console.log(`  ${g.relPath}  [${g.kind}]`);
+        return;
+      }
+      const { removed } = engine.resetGenerated(chosen);
+      console.log(`Removed ${removed.length} generated file(s):`);
+      for (const r of removed) console.log(`  ${r}`);
+    })
+  );
+
+program
+  .command("wipe")
+  .description("DANGER: delete notes from the vault (irreversible). Use --path <note.md> (repeatable) for chosen notes, or --all to erase the entire vault (leaves the app configured + empty).")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .option("--path <relPath>", "delete this note (repeatable)", (v, prev = []) => [...prev, v], [])
+  .option("--all", "erase EVERY note + generated file, leaving the vault empty but the app configured")
+  .action(
+    withEngine(async (engine, opts) => {
+      if (opts.all) {
+        const { removed } = engine.wipeEntireVault();
+        console.log(`Reset entire vault: removed ${removed.length} file(s). The vault is now empty (settings + groups preserved).`);
+        return;
+      }
+      if (!opts.path.length) {
+        console.log("wipe requires --path <note.md> (repeatable), or --all to erase everything.");
+        return;
+      }
+      const { removed } = engine.wipeNotes(opts.path);
+      console.log(`Wiped ${removed.length} note(s):`);
+      for (const r of removed) console.log(`  ${r}`);
+    })
+  );
+
 
 program
   .command("serve")

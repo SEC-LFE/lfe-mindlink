@@ -1495,6 +1495,29 @@
     cursor: pointer;
   }
   dialog.keys .close-row button:hover{ color: var(--text); }
+  /* reset generated files */
+  dialog#resetModal{ width: min(520px, calc(100vw - 48px)); max-height: 80vh; overflow-y: auto; }
+  #resetModal .reset-note{ font-size: 0.75rem; color: var(--text-dim); margin: 0 0 10px; line-height: 1.4; }
+  #resetModal .reset-note code{ font-family: 'JetBrains Mono', monospace; color: var(--accent); }
+  #resetModal .reset-list{ display: flex; flex-direction: column; gap: 4px; max-height: 200px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; padding: 8px; background: var(--panel-sunken, var(--panel)); }
+  #resetModal .reset-loading{ font-size: 0.75rem; color: var(--text-faint); padding: 4px; }
+  #resetModal .reset-item{ display: flex; align-items: center; gap: 8px; font-size: 0.75rem; color: var(--text); padding: 2px 0; cursor: pointer; }
+  #resetModal .reset-item input{ accent-color: var(--accent); }
+  #resetModal .reset-kind{ color: var(--text-faint); font-family: 'JetBrains Mono', monospace; font-size: 0.6875rem; }
+  #resetModal .reset-all{ display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--text-dim); margin: 8px 0; cursor: pointer; }
+  #resetModal .reset-actions{ display: flex; gap: 10px; align-items: center; margin-top: 6px; }
+  #resetModal .reset-actions button{ font-family: 'JetBrains Mono', monospace; font-size: 0.6875rem; border-radius: 5px; border: 1px solid var(--border); padding: 6px 14px; cursor: pointer; background: var(--accent); color: var(--panel); }
+  #resetModal .reset-actions button.ghost{ background: transparent; color: var(--text-dim); }
+  #resetModal .reset-actions button.danger{ background: #b4341f; color: #fff; }
+  #resetModal .reset-actions button:disabled{ opacity: 0.4; cursor: not-allowed; }
+  #resetModal .reset-actions button:hover:not(:disabled){ filter: brightness(1.1); }
+  #resetModal .reset-sep{ border: none; border-top: 1px solid var(--border); margin: 18px 0 8px; }
+  #resetModal .reset-danger-h{ font-family: 'JetBrains Mono', monospace; font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.06em; color: #d9614a; margin: 0 0 8px; font-weight: 400; }
+  #resetModal .reset-warn{ font-size: 0.6875rem; color: #d9614a; margin-left: 10px; }
+  .settings-group button.danger{ background: #b4341f; color: #fff; border: 1px solid #b4341f; border-radius: 5px; padding: 6px 14px; font-family: 'JetBrains Mono', monospace; font-size: 0.6875rem; cursor: pointer; margin-top: 8px; }
+  .settings-group button.danger:hover{ filter: brightness(1.1); }
+  .settings-group .sg-note-danger{ color: #d9614a; margin-top: 10px; }
+  .settings-group #wipeAllBtn{ margin-top: 8px; }
 
   /* ------------------------------------------------ deep field atmosphere */
   body.theme-deep .canvas{
@@ -1754,6 +1777,25 @@
   <div class="key-row"><kbd>Esc</kbd> close dialogs</div>
   <div class="key-row"><kbd>?</kbd> this cheatsheet</div>
   <div class="close-row"><button id="keysClose">close</button></div>
+</dialog>
+<dialog class="keys" id="resetModal" aria-label="Reset generated files">
+  <h2>reset mindlink files</h2>
+  <p class="reset-note">Remove files the engine generated. Your own notes are <b>never</b> in this list. Pick which to delete, then confirm.</p>
+  <div class="reset-list" id="resetList"></div>
+  <label class="reset-all"><input type="checkbox" id="resetAll"> select all</label>
+  <div class="reset-actions">
+    <button id="resetConfirm">remove selected</button>
+    <button id="resetCancel" class="ghost">cancel</button>
+  </div>
+  <hr class="reset-sep">
+  <h3 class="reset-danger-h">danger zone</h3>
+  <p class="reset-note">Delete your own <code>.md</code> notes (irreversible). The engine refuses anything that isn't a real note.</p>
+  <div class="reset-list" id="wipeList"></div>
+  <label class="reset-all"><input type="checkbox" id="wipeAll"> select all notes</label>
+  <div class="reset-actions">
+    <button id="wipeConfirm" class="danger" disabled>wipe selected notes</button>
+    <span id="wipeWarn" class="reset-warn"></span>
+  </div>
 </dialog>
 
 <!-- Shared frontend module (issue #9): layout, markdown/wikilink rendering,
@@ -4541,6 +4583,25 @@ async function renderSettings() {
     }
   });
   infoGroup.appendChild(btnRow);
+  // --- maintenance: reset / delete generated + your notes
+  const maintGroup = document.createElement("div");
+  maintGroup.className = "settings-group";
+  maintGroup.innerHTML = `
+    <div class="sg-label">maintenance</div>
+    <div class="sg-note">Remove files the engine generated (indexes, linkmap, cache) or delete your own notes. Opens a picker — nothing is deleted without confirmation.</div>
+    <button id="openResetBtn" class="danger">reset / delete files…</button>
+    <div class="sg-note sg-note-danger">Erase the ENTIRE vault: every note and generated file, leaving the app configured and empty. Cannot be undone.</div>
+    <button id="wipeAllBtn" class="danger">reset entire vault…</button>`;
+  maintGroup.querySelector("#openResetBtn").addEventListener("click", openResetModal);
+  maintGroup.querySelector("#wipeAllBtn").addEventListener("click", async () => {
+    if (!confirm("Delete ALL notes and generated files? This cannot be undone and will leave the vault empty.")) return;
+    try {
+      const r = await api("/api/wipe-all", { method: "POST" });
+      addMsg("assistant", `Reset complete — removed ${r.removed.length} file(s). The vault is now empty but the app is still configured.`);
+      await refresh();
+    } catch (e) { addMsg("assistant", "Reset failed: " + e.message, true); }
+  });
+  body.appendChild(maintGroup);
   body.appendChild(infoGroup);
 }
 act($("rootChip"), () => switchStage("settings"));
@@ -4559,6 +4620,7 @@ const PAL_ACTIONS = [
   { label: "ingest files…", glyph: "⇲", run: () => { switchDock("approvals"); setTimeout(() => $("ingestPath")?.focus(), 50); } },
   { label: "sync now", glyph: "↻", run: async () => { try { const r = await api("/api/sync", { method: "POST" }); addMsg("assistant", `Synced: ${r.notes} notes, ${r.links} links.`); await refresh(); } catch (e) { addMsg("assistant", "Sync failed: " + e.message, true); } } },
   { label: "generate folder indexes", glyph: "▤", run: async () => { try { const r = await api("/api/index-folders", { method: "POST" }); addMsg("assistant", `Folder indexing: ${r.queued.length} queued, ${r.updated.length} refreshed, ${r.skipped.length} left alone.`); await refresh(); } catch (e) { addMsg("assistant", "Folder indexing failed: " + e.message, true); } } },
+  { label: "reset generated files…", glyph: "⌫", run: openResetModal },
   { label: "recompute embeddings", glyph: "∴", run: async () => { try { const r = await api("/api/embed", { method: "POST" }); addMsg("assistant", r.unavailable ? "Embeddings unavailable on this build." : `Embeddings up to date: ${r.updated} of ${r.total} note(s) (re)computed.`); } catch (e) { addMsg("assistant", "Embedding failed: " + e.message, true); } } },
   { label: "approve all pending", glyph: "✓", run: async () => { const ids = state.approvals.map((a) => a.id); if (!ids.length) return addMsg("assistant", "Nothing pending approval."); state.selectedApprovals = new Set(ids); await runBatch("approve"); } },
   { label: "theme: dark", glyph: "◑", run: () => { theme.mode = "dark"; } },
@@ -4671,6 +4733,95 @@ $("palette").addEventListener("click", (e) => {
   if (e.target === $("palette")) $("palette").close();
 });
 $("keysClose").addEventListener("click", () => $("cheatsheet").close());
+
+// ------------------------------------------------------------- reset
+function openResetModal() {
+  loadResetCandidates();
+  $("resetModal").showModal();
+}
+
+async function loadResetCandidates() {
+  const list = $("resetList");
+  const wipe = $("wipeList");
+  list.innerHTML = `<div class="reset-loading">loading…</div>`;
+  wipe.innerHTML = "";
+  try {
+    const { generated, notes } = await api("/api/reset/candidates");
+    // The wipe list should only offer genuine notes — never the generated
+    // artifacts (folder/master indexes, linkmap), which live in the safe list.
+    const genSet = new Set(generated.map((g) => g.relPath));
+    const notePaths = notes.filter((n) => !genSet.has(n));
+    if (!generated.length) {
+      list.innerHTML = `<div class="reset-loading">no generated files to remove</div>`;
+    } else {
+      list.innerHTML = generated.map((g) =>
+        `<label class="reset-item"><input type="checkbox" class="reset-gen" value="${escHtml(g.relPath)}"> ${escHtml(g.relPath)} <span class="reset-kind">[${escHtml(g.kind)}]</span></label>`
+      ).join("");
+    }
+    if (!notePaths.length) {
+      wipe.innerHTML = `<div class="reset-loading">no notes in vault</div>`;
+      $("wipeConfirm").disabled = true;
+    } else {
+      wipe.innerHTML = notePaths.map((n) =>
+        `<label class="reset-item"><input type="checkbox" class="reset-note" value="${escHtml(n)}"> ${escHtml(n)}</label>`
+      ).join("");
+      $("wipeConfirm").disabled = true;
+      wipe.querySelectorAll(".reset-note").forEach((c) => c.addEventListener("change", () => {
+        const any = selectedValues(".reset-note").length > 0;
+        $("wipeConfirm").disabled = !any;
+        $("wipeWarn").textContent = any ? "This deletes your notes — not undoable." : "";
+      }));
+    }
+    $("resetAll").checked = false;
+    $("wipeAll").checked = false;
+    $("wipeWarn").textContent = "";
+  } catch (err) {
+    list.innerHTML = `<div class="reset-loading">failed: ${escHtml(err.message)}</div>`;
+  }
+}
+
+function selectedValues(sel) {
+  return [...document.querySelectorAll(sel)].filter((c) => c.checked).map((c) => c.value);
+}
+
+$("resetAll").addEventListener("change", (e) => {
+  document.querySelectorAll(".reset-gen").forEach((c) => { c.checked = e.target.checked; });
+});
+$("wipeAll").addEventListener("change", (e) => {
+  document.querySelectorAll(".reset-note").forEach((c) => { c.checked = e.target.checked; });
+  const any = e.target.checked;
+  $("wipeConfirm").disabled = !any;
+  if (any) $("wipeWarn").textContent = "This deletes your notes — not undoable.";
+});
+$("resetCancel").addEventListener("click", () => $("resetModal").close());
+$("resetConfirm").addEventListener("click", async () => {
+  const paths = selectedValues(".reset-gen");
+  if (!paths.length) return;
+  try {
+    const r = await api("/api/reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paths }),
+    });
+    addMsg("assistant", `Removed ${r.removed.length} generated file(s).`);
+    await refresh();
+    loadResetCandidates();
+  } catch (e) { addMsg("assistant", "Reset failed: " + e.message, true); }
+});
+$("wipeConfirm").addEventListener("click", async () => {
+  const paths = selectedValues(".reset-note");
+  if (!paths.length || !confirm(`Delete ${paths.length} note(s)? This cannot be undone.`)) return;
+  try {
+    const r = await api("/api/wipe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paths }),
+    });
+    addMsg("assistant", `Wiped ${r.removed.length} note(s).`);
+    await refresh();
+    loadResetCandidates();
+  } catch (e) { addMsg("assistant", "Wipe failed: " + e.message, true); }
+});
 
 // ------------------------------------------------------------- shortcuts
 window.addEventListener("keydown", (e) => {
