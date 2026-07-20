@@ -283,7 +283,7 @@ program
       const { existsSync, writeFileSync, readFileSync } = await import("node:fs");
       const { join } = await import("node:path");
       const { parseLinkmap } = await import("./core/linker.js");
-      const { resolveWikilink } = await import("./core/vault.js");
+      const { resolveWikilink } = await import("./core/vault/wikilink.js");
       const file = join(engine.vaultPath, "linkmap.md");
       if (!existsSync(file)) {
         writeFileSync(file, [

@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { EventEmitter } from "node:events";
 import { openDb } from "../../db/index.js";
 import { getAdapter } from "../ai/index.js";
 import { Indexer } from "./indexer.js";
@@ -23,7 +24,7 @@ import { draftNotePrompt, chatIntentPrompt, ingestNotePrompt } from "./prompts.j
 import { stripFences } from "./util.js";
 import { loadSettings } from "./settings.js";
 import { isAiRestricted } from "./groups.js";
-import { readFileRaw } from "./vault.js";
+import { readFileRaw } from "./vault/noteIO.js";
 import { Reset } from "./reset.js";
 
 export class Engine {
@@ -63,6 +64,7 @@ export class Engine {
     // the engine's live state (vaultPath, db, settings, adapter, etc.) through
     // these getters, so delegation never copies policy logic into Engine.
     const engine = this;
+    const emitter = new EventEmitter();
     const ctx = {
       get vaultPath() { return engine.vaultPath; },
       get db() { return engine.db; },
@@ -75,6 +77,17 @@ export class Engine {
       groupsConfig: () => engine.groupsConfig(),
       indexer: this.indexer,
       sync: () => engine.sync(),
+      // ADR 001: controllers resolve a note's group and drop the cached
+      // adapter through the facade, never via ctx.engine internals.
+      noteGroup: (relPath) => engine.noteGroup(relPath),
+      invalidateAdapter: () => { engine._adapter = null; },
+      // Q1 (research memo): a single in-process event surface so listeners
+      // (future live UI push, undo stack, reactive indexer) react to mutations
+      // instead of polling. The HTTP bridge currently polls; this is the seam
+      // it will subscribe to when a push channel is added.
+      on: (event, fn) => emitter.on(event, fn),
+      off: (event, fn) => emitter.off(event, fn),
+      emit: (event, payload) => emitter.emit(event, payload),
     };
     this.groups = new Groups(ctx);
     this.approvals = new ApprovalQueue(ctx);
@@ -84,7 +97,15 @@ export class Engine {
     this.query = new Query(ctx);
     this.reset = new Reset(ctx);
     this.notes = new NoteEdit(ctx);
+    // Issue #18 / #27: expose the in-process event bus on the Engine itself
+    // (the ctx facade already wires on/off/emit to this same emitter) so the
+    // HTTP bridge can subscribe to note-changed / approvals for SSE push.
+    this._emitter = emitter;
   }
+  // ---- Event bus (issue #18 / #27): subscribe to note-changed / approvals ----
+  on(event, fn) { return this._emitter.on(event, fn); }
+  off(event, fn) { return this._emitter.off(event, fn); }
+  emit(event, payload) { return this._emitter.emit(event, payload); }
   /**
    * Resolve (lazily) the AI adapter: an injected one for tests, otherwise the
    * provider configured in settings. The cached value is dropped whenever
@@ -135,9 +156,16 @@ export class Engine {
    * the embedding cost, and only for notes that changed.
    */
   async ensureEmbeddings() {
-    const rows = this.db.prepare("SELECT id, path, content_hash FROM notes WHERE status = 'active'").all();
+    // Issue #18 / #22: only embed notes whose file content moved since the
+    // last embed. sync() populates content_hash from the file; we compare it
+    // to embedded_hash and skip the readFileRaw+hash+embed entirely for the
+    // unchanged majority, so a large vault doesn't get re-read on every call.
+    const rows = this.db
+      .prepare("SELECT id, path, content_hash, embedded_hash FROM notes WHERE status = 'active'")
+      .all();
     let updated = 0;
     for (const row of rows) {
+      if (row.content_hash && row.content_hash === row.embedded_hash) continue; // unchanged
       let raw;
       try {
         raw = readFileRaw(this.vaultPath, row.path);
@@ -145,15 +173,19 @@ export class Engine {
         continue; // vanished/unreadable since sync — next sync will reconcile
       }
       const hash = crypto.createHash("sha1").update(raw).digest("hex");
-      if (row.content_hash === hash) continue;
+      if (row.content_hash && row.content_hash !== hash) {
+        // Disk moved again since the last sync; refresh the stored hash so the
+        // next sync's incremental reconcile stays authoritative.
+        this.db.prepare("UPDATE notes SET content_hash = ? WHERE id = ?").run(hash, row.id);
+      }
       const vector = await embed(raw);
       // Embeddings stack not available in this build (packaged sidecar
-      // without the transformers module beside it) — leave content_hash
+      // without the transformers module beside it) — leave hashes
       // untouched so vectors get computed if it appears later.
       if (!vector) return { updated, total: rows.length, unavailable: true };
       this.db
-        .prepare("UPDATE notes SET embedding = ?, content_hash = ? WHERE id = ?")
-        .run(packVector(vector), hash, row.id);
+        .prepare("UPDATE notes SET embedding = ?, content_hash = ?, embedded_hash = ? WHERE id = ?")
+        .run(packVector(vector), hash, hash, row.id);
       updated++;
     }
     return { updated, total: rows.length };

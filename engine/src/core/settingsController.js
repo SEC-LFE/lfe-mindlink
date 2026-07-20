@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { loadSettings, saveSettings, SETTING_KEYS, PROVIDERS } from "./settings.js";
-import { scanHiddenCandidates } from "./vault.js";
+import { scanHiddenCandidates } from "./vault/walk.js";
 
 export class Settings {
   constructor(ctx) {
@@ -41,7 +41,7 @@ export class Settings {
 
     this.ctx.settings = { ...this.ctx.settings, ...clean };
     saveSettings(this.vaultPath, this.ctx.settings);
-    this.ctx.engine._adapter = null; // next AI call picks up the new provider/config
+    this.ctx.invalidateAdapter(); // next AI call picks up the new provider/config
     return this.getSettings();
   }
 
@@ -58,7 +58,7 @@ export class Settings {
   /**
    * Dot-folders explicitly un-hidden via "reveal system folders" — once
    * revealed, their notes are indexed like any other folder (recursive:
-   * revealing a folder reveals its whole subtree, see vault.js isRevealed).
+   * revealing a folder reveals its whole subtree, see vault/walk.js isRevealed).
    */
   setRevealedFolders(list) {
     this.ctx.settings.revealedFolders = Array.isArray(list) ? list.filter((p) => typeof p === "string") : [];

@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>lfe-mindlink — Feature Comparison & Recommended Features</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --ink:#e6e9ef; --muted:#9aa3b2;
+    --line:#2a2f3a; --accent:#7aa2ff; --green:#3fb950; --amber:#d29922; --red:#f85149; --grey:#6e7681;
+    --chip:#222936;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
+  header{padding:34px 24px 22px;background:linear-gradient(180deg,#13161d,#0f1115);
+    border-bottom:1px solid var(--line);}
+  header h1{margin:0 0 6px;font-size:26px;letter-spacing:.2px}
+  header p{margin:4px 0;color:var(--muted);max-width:880px}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 24px 60px}
+  nav.toc{position:sticky;top:0;z-index:5;background:rgba(15,17,21,.92);backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--line);padding:10px 24px;display:flex;gap:14px;flex-wrap:wrap;font-size:13px}
+  nav.toc a{color:var(--accent);text-decoration:none;white-space:nowrap}
+  nav.toc a:hover{text-decoration:underline}
+  h2{margin:38px 0 12px;font-size:21px;border-left:3px solid var(--accent);padding-left:10px}
+  h3{margin:24px 0 8px;font-size:16px;color:#cdd5e3}
+  p.lead{color:var(--muted);max-width:880px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:18px 0}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .stat .n{font-size:26px;font-weight:700}
+  .stat .l{color:var(--muted);font-size:12.5px;text-transform:uppercase;letter-spacing:.5px}
+  .stat.g .n{color:var(--green)} .stat.a .n{color:var(--amber)} .stat.r .n{color:var(--accent)}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:16px 0}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin:6px 0 14px}
+  .legend b{font-weight:600}
+  .y{color:var(--green)} .p{color:var(--amber)} .n{color:var(--red)} .na{color:var(--grey)}
+  table{border-collapse:collapse;width:100%;font-size:13.5px}
+  .scroll{overflow-x:auto}
+  thead th{position:sticky;top:0;background:var(--panel2);color:#cdd5e3;text-align:center;
+    padding:10px 8px;border-bottom:2px solid var(--line);font-weight:600;white-space:nowrap}
+  thead th.feat{text-align:left}
+  tbody td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:center;vertical-align:top}
+  tbody td.feat{text-align:left;font-weight:500;white-space:nowrap}
+  tbody td.note{text-align:left;color:var(--muted);font-size:12.5px;white-space:normal;min-width:190px}
+  tr.cat td{background:var(--panel2);color:#aeb8c9;font-weight:700;text-transform:uppercase;
+    letter-spacing:.6px;font-size:12px;text-align:left;padding:9px 10px}
+  .ours{background:rgba(122,162,255,.08)}
+  .cell{font-size:15px;line-height:1}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .card h4{margin:0 0 6px;font-size:15px;color:#fff}
+  .card .tag{display:inline-block;font-size:11px;color:var(--muted);background:var(--chip);
+    border:1px solid var(--line);border-radius:999px;padding:2px 9px;margin:2px 4px 2px 0}
+  .card p{margin:8px 0 0;color:var(--muted);font-size:13px}
+  .pill{display:inline-block;font-size:11.5px;border-radius:999px;padding:2px 10px;font-weight:600}
+  .pill.low{background:rgba(63,185,80,.15);color:var(--green)}
+  .pill.med{background:rgba(210,153,34,.15);color:var(--amber)}
+  .pill.high{background:rgba(122,162,255,.15);color:var(--accent)}
+  .pill.rej{background:rgba(248,81,73,.15);color:var(--red)}
+  table.road{border-collapse:collapse;width:100%;font-size:13.5px}
+  table.road th{background:var(--panel2);color:#cdd5e3;text-align:left;padding:9px 10px;border-bottom:2px solid var(--line)}
+  table.road td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  table.road td.f{font-weight:600;color:#fff}
+  .src{color:var(--muted);font-size:12.5px}
+  .src a{color:var(--accent);text-decoration:none}
+  footer{color:var(--muted);font-size:12.5px;padding:24px;border-top:1px solid var(--line);margin-top:30px}
+  code{background:var(--chip);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12.5px}
+  .note-inline{color:var(--muted);font-size:12.5px}
+  ul.tight{margin:6px 0;padding-left:20px} ul.tight li{margin:4px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>lfe-mindlink — Feature Comparison &amp; Recommended Features</h1>
+  <p>A side-by-side of what <strong>lfe-mindlink</strong> ships today versus comparable local-first / self-linking
+     vault tools, followed by a prioritized recommendation of what to build next.</p>
+  <p class="src">Prepared 2026-07-19 · grounded in <code>docs/research-broad-vault-tools.md</code>,
+     <code>docs/research-graphify-architecture.md</code>, and <code>docs/research-interface-features.md</code>,
+     plus a verified read of the current engine/interface. Companion to the optimization spec
+     <a href="https://github.com/SEC-LFE/lfe-mindlink/issues/18" style="color:var(--accent)">#18</a>.</p>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a>
+  <a href="#matrix">Comparison matrix</a>
+  <a href="#present">Present (differentiators)</a>
+  <a href="#missing">Missing features</a>
+  <a href="#recommend">Recommended features</a>
+  <a href="#rejected">Rejected</a>
+  <a href="#sources">Sources</a>
+</nav>
+
+<div class="wrap">
+
+  <section id="summary">
+    <h2>Summary</h2>
+    <p class="lead">lfe-mindlink is strongest where it is <em>unique</em>: it writes AI-suggested
+       <code>[[links]]</code> deterministically back into the markdown (the <strong>linkmap</strong>), it
+       governs links with a two-tier <strong>proposed → approved</strong> flow, and it renders the graph as
+       both a <strong>3D cloud</strong> and a <strong>2D force</strong> view from one shared model. The biggest
+       gaps versus mature tools are discovery/navigation affordances (local graph, unlinked mentions, outline,
+       query language) and platform reach (mobile, plugins). The optimization work in
+       <a href="https://github.com/SEC-LFE/lfe-mindlink/issues/18">#18</a> is a prerequisite foundation and is
+       listed separately.</p>
+    <div class="stats">
+      <div class="stat g"><div class="n">~17</div><div class="l">Capabilities present</div></div>
+      <div class="stat a"><div class="n">~9</div><div class="l">Partial / in-progress</div></div>
+      <div class="stat"><div class="n">~15</div><div class="l">Notable gaps</div></div>
+      <div class="stat r"><div class="n">14</div><div class="l">Recommended adds</div></div>
+    </div>
+  </section>
+
+  <section id="matrix">
+    <h2>Comparison matrix</h2>
+    <p class="lead">Legend:
+      <span class="y">✅ present</span> ·
+      <span class="p">🟡 partial / via plugin</span> ·
+      <span class="n">❌ absent</span> ·
+      <span class="na">➖ not applicable / no UI</span>.
+      Columns: <strong>ours</strong> = lfe-mindlink (current). The set was chosen to cover the mainstream
+      reference (Obsidian), the outliner/graph twin (Logseq), the AI-linking twin (Smart Connections), the
+      closest architectural twin (reflect-open), and the analysis-pipeline reference (Graphify). A wider 18-tool
+      survey (Roam, Athens, Capacities, Mem, SilverBullet, Trilium, SiYuan, TiddlyWiki, etc.) informed the
+      recommendations but is omitted here for readability.</p>
+
+    <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th class="feat">Capability</th>
+          <th>ours</th><th>Obsidian</th><th>Logseq</th><th>Smart&nbsp;Connections</th><th>reflect-open</th><th>Graphify</th>
+          <th class="feat">Note / inspiration</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="cat"><td colspan="8">Linking &amp; references</td></tr>
+        <tr><td class="feat">Bidirectional wiki-links</td>
+          <td class="ours cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell p">🟡</td>
+          <td class="note">Graphify extracts links read-only, not navigable.</td></tr>
+        <tr><td class="feat">Backlinks panel</td>
+          <td class="ours cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell n">❌</td>
+          <td class="note"><code>backlinksBlock</code> already shipped.</td></tr>
+        <tr><td class="feat">Unlinked mentions</td>
+          <td class="ours cell n">❌</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell p">🟡</td><td class="cell p">🟡</td><td class="cell n">❌</td>
+          <td class="note">Scan <code>[[target]]</code> not yet an edge → one-click link.</td></tr>
+        <tr><td class="feat">Transclusion / embeds</td>
+          <td class="ours cell n">❌</td><td class="cell y">✅</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td>
+          <td class="note">Render <code>![[note#heading]]</code> client-side (TiddlyWiki/SiYuan).</td></tr>
+        <tr><td class="feat">Block references</td>
+          <td class="ours cell n">❌</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td>
+          <td class="note">Block-addressed DB (Logseq) — rewrite, not a fit.</td></tr>
+        <tr><td class="feat">Rename-proof ID links</td>
+          <td class="ours cell n">❌</td><td class="cell p">🟡</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td>
+          <td class="note">Optional frontmatter <code>id:</code> (org-roam style).</td></tr>
+        <tr><td class="feat">Local N-hop graph</td>
+          <td class="ours cell n">❌</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell p">🟡</td><td class="cell p">🟡</td><td class="cell n">❌</td>
+          <td class="note">Reuse <code>graphModel.js</code> neighborhood walk.</td></tr>
+
+        <tr class="cat"><td colspan="8">Graph &amp; visualization</td></tr>
+        <tr><td class="feat">3D graph view</td>
+          <td class="ours cell y">✅</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td>
+          <td class="note"><strong>Unique differentiator</strong> — WebGL cloud.</td></tr>
+        <tr><td class="feat">2D force graph</td>
+          <td class="ours cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td>
+          <td class="note">Both renderers share one model.</td></tr>
+        <tr><td class="feat">Graph filters (tag/group/folder)</td>
+          <td class="ours cell y">✅</td><td class="cell y">✅</td><td class="cell p">🟡</td><td class="cell y">✅</td><td class="cell p">🟡</td><td class="cell n">❌</td>
+          <td class="note">Chips + legend isolate already shipped.</td></tr>
+        <tr><td class="feat">Hub / importance ranking</td>
+          <td class="ours cell n">❌</td><td class="cell p">🟡</td><td class="cell n">❌</td><td class="cell p">🟡</td><td class="cell p">🟡</td><td class="cell y">✅</td>
+          <td class="note">Graphify "god nodes"; degree already in model.</td></tr>
+        <tr><td class="feat">Community / cluster coloring</td>
+          <td class="ours cell p">🟡</td><td class="cell y">✅</td><td class="cell n">❌</td><td class="cell p">🟡</td><td class="cell p">🟡</td><td class="cell y">✅</td>
+          <td class="note">We color by folder; Graphify clusters by community.</td></tr>
+        <tr><td class="feat">Canvas / whiteboard</td>
+          <td class="ours cell n">❌</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td>
+          <td class="note">Third renderer — rejected (see Rejected).</td></tr>
+        <tr><td class="feat">Minimap / overview</td>
+          <td class="ours cell n">❌</td><td class="cell p">🟡</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td>
+          <td class="note">Scope to 2D renderer.</td></tr>
+
+        <tr class="cat"><td colspan="8">Search &amp; query</td></tr>
+        <tr><td class="feat">Full-text search</td>
+          <td class="ours cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell p">🟡</td>
+          <td class="note">Ours is file-scan today → FTS5 in #18.</td></tr>
+        <tr><td class="feat">Semantic / AI search</td>
+          <td class="ours cell n">❌</td><td class="cell p">🟡</td><td class="cell n">❌</td><td class="cell y">✅</td><td class="cell p">🟡</td><td class="cell p">🟡</td>
+          <td class="note">Embeddings used for linking, not search yet.</td></tr>
+        <tr><td class="feat">Command palette</td>
+          <td class="ours cell y">✅</td><td class="cell y">✅</td><td class="cell p">🟡</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td>
+          <td class="note">Ctrl+K already shipped.</td></tr>
+        <tr><td class="feat">First-class query language</td>
+          <td class="ours cell n">❌</td><td class="cell p">🟡</td><td class="cell y">✅</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td>
+          <td class="note">SQLite index exists — expose read-only <code>/api/query</code>.</td></tr>
+        <tr><td class="feat">Outline panel</td>
+          <td class="ours cell n">❌</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td>
+          <td class="note">Heading tree of open note; client-side.</td></tr>
+
+        <tr class="cat"><td colspan="8">AI assistance</td></tr>
+        <tr><td class="feat">AI link suggestions</td>
+          <td class="ours cell y">✅</td><td class="cell p">🟡</td><td class="cell n">❌</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell n">❌</td>
+          <td class="note">Embeddings + tag/keyword fallback.</td></tr>
+        <tr><td class="feat">Deterministic linkmap (writes links into files)</td>
+          <td class="ours cell y">✅</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell p">🟡</td><td class="cell n">❌</td>
+          <td class="note"><strong>Unique differentiator</strong> — idempotent file inlining + <code>canLink</code>.</td></tr>
+        <tr><td class="feat">AI chat over vault (RAG)</td>
+          <td class="ours cell y">✅</td><td class="cell p">🟡</td><td class="cell n">❌</td><td class="cell y">✅</td><td class="cell p">🟡</td><td class="cell n">❌</td>
+          <td class="note">Smart Chat equivalent.</td></tr>
+        <tr><td class="feat">Auto-tagging</td>
+          <td class="ours cell n">❌</td><td class="cell p">🟡</td><td class="cell n">❌</td><td class="cell p">🟡</td><td class="cell p">🟡</td><td class="cell n">❌</td>
+          <td class="note">AI proposes tags; not automatic.</td></tr>
+        <tr><td class="feat">Auto-organization</td>
+          <td class="ours cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell p">🟡</td><td class="cell n">❌</td>
+          <td class="note">Mem-style AI self-org — conflicts with user agency.</td></tr>
+
+        <tr class="cat"><td colspan="8">Capture &amp; editing</td></tr>
+        <tr><td class="feat">Reader</td>
+          <td class="ours cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell na">➖</td>
+          <td class="note">Graphify has no UI.</td></tr>
+        <tr><td class="feat">Two-tier approval (proposed → approved)</td>
+          <td class="ours cell y">✅</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell na">➖</td>
+          <td class="note"><strong>Unique differentiator</strong> — "files win" governance.</td></tr>
+        <tr><td class="feat">Tag / group editors</td>
+          <td class="ours cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell na">➖</td>
+          <td class="note">Incl. hidden/private group traits.</td></tr>
+        <tr><td class="feat">Templates</td>
+          <td class="ours cell n">❌</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell na">➖</td>
+          <td class="note">Note scaffolding.</td></tr>
+        <tr><td class="feat">Daily / periodic notes</td>
+          <td class="ours cell n">❌</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell na">➖</td>
+          <td class="note">Journaling UX — contradicts vault model.</td></tr>
+        <tr><td class="feat">PDF / web clipping</td>
+          <td class="ours cell n">❌</td><td class="cell y">✅</td><td class="cell p">🟡</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell na">➖</td>
+          <td class="note">Capture from outside the vault.</td></tr>
+
+        <tr class="cat"><td colspan="8">Platform &amp; sync</td></tr>
+        <tr><td class="feat">Local-first (files = source of truth)</td>
+          <td class="ours cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td>
+          <td class="note">Core contract for all six.</td></tr>
+        <tr><td class="feat">Desktop app</td>
+          <td class="ours cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell n">❌</td>
+          <td class="note">Ours: Tauri shell.</td></tr>
+        <tr><td class="feat">Mobile</td>
+          <td class="ours cell n">❌</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell p">🟡</td><td class="cell n">❌</td><td class="cell n">❌</td>
+          <td class="note">Tauri + WebGL 3D don't port cheaply.</td></tr>
+        <tr><td class="feat">Real-time push (events / SSE)</td>
+          <td class="ours cell p">🟡</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell p">🟡</td><td class="cell p">🟡</td><td class="cell n">❌</td>
+          <td class="note">Event emit done; HTTP push in #18.</td></tr>
+        <tr><td class="feat">E2E encrypted sync</td>
+          <td class="ours cell n">❌</td><td class="cell p">🟡</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td>
+          <td class="note">Out of scope for desktop Tauri.</td></tr>
+        <tr><td class="feat">Multi-vault</td>
+          <td class="ours cell n">❌</td><td class="cell y">✅</td><td class="cell p">🟡</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td>
+          <td class="note">Multiple vault roots.</td></tr>
+        <tr><td class="feat">Plugin / extension ecosystem</td>
+          <td class="ours cell n">❌</td><td class="cell y">✅</td><td class="cell p">🟡</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td>
+          <td class="note">Stable core + 3rd-party views.</td></tr>
+        <tr><td class="feat">MCP server exposure</td>
+          <td class="ours cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell p">🟡</td>
+          <td class="note">SwarmVault cousin — expose vault over MCP.</td></tr>
+
+        <tr class="cat"><td colspan="8">Engine / architecture</td></tr>
+        <tr><td class="feat">Mutation envelope + event emit (ADR 001)</td>
+          <td class="ours cell y">✅</td><td class="cell y">✅</td><td class="cell y">✅</td><td class="cell n">❌</td><td class="cell n">❌</td><td class="cell n">❌</td>
+          <td class="note">Ours: NoteMutation + <code>note-changed</code> emitter.</td></tr>
+        <tr><td class="feat">Incremental reconcile (optimization)</td>
+          <td class="ours cell p">🟡</td><td class="cell na">➖</td><td class="cell na">➖</td><td class="cell na">➖</td><td class="cell na">➖</td><td class="cell na">➖</td>
+          <td class="note">Spec'd in <a href="https://github.com/SEC-LFE/lfe-mindlink/issues/18" style="color:var(--accent)">#18</a>; not a competitor feature.</td></tr>
+        <tr><td class="feat">Schema-validate boundary (vault split)</td>
+          <td class="ours cell y">✅</td><td class="cell na">➖</td><td class="cell na">➖</td><td class="cell na">➖</td><td class="cell na">➖</td><td class="cell y">✅</td>
+          <td class="note">Graphify's <code>validate.py</code> analog.</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section id="present">
+    <h2>Present features — what lfe-mindlink already does well</h2>
+    <p class="lead">These are shipped and, where marked, are genuine differentiators versus the comparison set.</p>
+    <div class="grid">
+      <div class="card"><h4>Deterministic linkmap <span class="tag">unique</span></h4>
+        <p>AI-suggested <code>[[links]]</code> are written back into the markdown files — idempotent, skips code/headings/<code>## Related</code>, gated by <code>canLink</code>. No competitor modifies your source files this way.</p></div>
+      <div class="card"><h4>3D cloud + 2D force graph <span class="tag">unique</span></h4>
+        <p>Two renderers from one shared <code>graphModel.js</code>. The WebGL cloud is unmatched among the comparison set.</p></div>
+      <div class="card"><h4>Two-tier approval <span class="tag">unique</span></h4>
+        <p>Proposed → approved governance with a "files win" invariant. Links never change under the user without explicit approval.</p></div>
+      <div class="card"><h4>AI link suggestions + fallback</h4>
+        <p>Embedding cosine scoring with a tag/keyword fallback when the embeddings stack is unavailable — resilient, like Smart Connections.</p></div>
+      <div class="card"><h4>Local-first, files = source of truth</h4>
+        <p>Markdown on disk is the canonical store; reconcile rebuilds the SQLite index. Matches Obsidian/Logseq/reflect-open philosophy.</p></div>
+      <div class="card"><h4>Backlinks + filter UI + palette</h4>
+        <p><code>backlinksBlock</code>, chip/legend isolate filters, and a Ctrl+K command palette are already in the interface.</p></div>
+      <div class="card"><h4>AI chat (RAG) over the vault</h4>
+        <p>Ask the vault in natural language; answers grounded in indexed notes (Smart Chat equivalent).</p></div>
+      <div class="card"><h4>NoteMutation envelope + event emit</h4>
+        <p>ADR 001 centralizes the guard/exist/re-sync and emits <code>note-changed</code> — the seam for real-time push.</p></div>
+    </div>
+  </section>
+
+  <section id="missing">
+    <h2>Missing features — the gaps</h2>
+    <p class="lead">Grouped by theme. "Cheap" = reuses existing plumbing; "Fit" = matches the markdown + Node/Tauri + dual-renderer reality.</p>
+
+    <h3>Navigation &amp; discovery (highest leverage)</h3>
+    <ul class="tight">
+      <li><strong>Local N-hop graph</strong> — open the graph centered on a note; Obsidian/Logseq have it, we don't. <em>Cheap + high fit</em> (reuse <code>graphModel.js</code>).</li>
+      <li><strong>Unlinked mentions</strong> — surface <code>[[target]]</code> strings not yet edges for one-click linking. <em>Cheap</em> (backlinks plumbing exists).</li>
+      <li><strong>Outline panel</strong> — heading tree of the open note. <em>Cheap</em>, client-side.</li>
+      <li><strong>Hub / importance ranking</strong> — badge high-centrality "hub" notes (Graphify god nodes). <em>Cheap</em> (degree already computed).</li>
+      <li><strong>Community / cluster coloring</strong> — color by detected community, not just top-level folder. <em>Medium</em>.</li>
+      <li><strong>Minimap / overview</strong> — viewport overview; scope to 2D. <em>Medium / optional</em>.</li>
+    </ul>
+
+    <h3>Search &amp; query</h3>
+    <ul class="tight">
+      <li><strong>Semantic / AI search</strong> — our embeddings power linking but not search; Smart Connections leads here.</li>
+      <li><strong>First-class query language</strong> — ask the graph ("all notes tagged X linking to Y unlinked from Z"). SQLite index already stores tags/links; expose a read-only <code>/api/query</code>. <em>High value</em> (SilverBullet/Athens proof).</li>
+    </ul>
+
+    <h3>Linking depth</h3>
+    <ul class="tight">
+      <li><strong>Transclusion / embeds</strong> — <code>![[note#heading]]</code> reuse by reference (TiddlyWiki/SiYuan). <em>Cheap, client-side</em>.</li>
+      <li><strong>Rename-proof ID links</strong> — optional frontmatter <code>id:</code> so renames don't orphan edges (org-roam). <em>Cheap but UX-disruptive — gate behind a flag.</em></li>
+    </ul>
+
+    <h3>Metadata &amp; structure</h3>
+    <ul class="tight">
+      <li><strong>Attribute / typed metadata</strong> — structured K/V beyond <code>#tags</code> (Trilium/Capacities). Extends our frontmatter split. <em>Medium</em>.</li>
+      <li><strong>Templates / daily notes</strong> — note scaffolding and journaling (Obsidian/Logseq).</li>
+    </ul>
+
+    <h3>Platform reach</h3>
+    <ul class="tight">
+      <li><strong>Mobile</strong> — no apps; Tauri + WebGL 3D cloud don't port without a second client.</li>
+      <li><strong>Plugin / extension ecosystem</strong> — no stable core + 3rd-party views (Obsidian).</li>
+      <li><strong>Multi-vault / E2E sync / MCP exposure</strong> — not present; MCP is the only partially-transferable sliver (SwarmVault).</li>
+    </ul>
+  </section>
+
+  <section id="recommend">
+    <h2>Recommended features — prioritized roadmap</h2>
+    <p class="lead">Sequenced <strong>after</strong> the read-path optimization foundation
+       (<a href="https://github.com/SEC-LFE/lfe-mindlink/issues/18">#18</a>), per the "optimize before features"
+       principle. Effort/value pills: <span class="pill low">LOW</span> <span class="pill med">MED</span>
+       <span class="pill high">HIGH</span>. Each item names the tool that inspired it.</p>
+
+    <h3>Tier 0 — Foundation (already specified)</h3>
+    <table class="road">
+      <tr><th>Item</th><th>Effort</th><th>Value</th><th>Why</th></tr>
+      <tr><td class="f">Optimized read path (#18): incremental sync, cheap reads, FTS5, cached read-model, SSE push</td>
+          <td><span class="pill med">MED</span></td><td><span class="pill high">HIGH</span></td>
+          <td>Prerequisite. Stops the every-read full reconcile; makes all feature adds cheap at scale.</td></tr>
+    </table>
+
+    <h3>Tier 1 — Cheap, high-fit adds (build first)</h3>
+    <table class="road">
+      <tr><th>Feature</th><th>Inspired by</th><th>Effort</th><th>Value</th><th>Why / dependency</th></tr>
+      <tr><td class="f">Local N-hop neighborhood graph</td><td>Obsidian, Logseq</td>
+          <td><span class="pill low">LOW</span></td><td><span class="pill high">HIGH</span></td>
+          <td><code>neighborhood(id, depth)</code> over <code>graphModel.js</code> edges; both renderers consume the sub-model. No engine change.</td></tr>
+      <tr><td class="f">Unlinked mentions panel</td><td>Logseq, Obsidian</td>
+          <td><span class="pill med">MED</span></td><td><span class="pill high">HIGH</span></td>
+          <td>Scan note bodies beside <code>backlinksBlock</code>; one-click <code>linkNotes</code>. Backlinks plumbing exists.</td></tr>
+      <tr><td class="f">Hub / importance ranking + badges</td><td>Graphify (god nodes)</td>
+          <td><span class="pill med">MED</span></td><td><span class="pill high">HIGH</span></td>
+          <td>Degree/centrality already in model; sort + badge in palette/explorer.</td></tr>
+      <tr><td class="f">Transclusion / embeds <code>![[note#heading]]</code></td><td>TiddlyWiki, SiYuan</td>
+          <td><span class="pill med">MED</span></td><td><span class="pill high">HIGH</span></td>
+          <td>Pure client-side resolve against <code>state.rawGraph.notes</code>. Fits the markdown model.</td></tr>
+      <tr><td class="f">Outline panel</td><td>Obsidian, Foam</td>
+          <td><span class="pill low">LOW</span></td><td><span class="pill med">MED</span></td>
+          <td>Heading tree of open note, click-to-scroll. Scope to reader / <code>classic.html</code>.</td></tr>
+    </table>
+
+    <h3>Tier 2 — Medium adds (build after Tier 1)</h3>
+    <table class="road">
+      <tr><th>Feature</th><th>Inspired by</th><th>Effort</th><th>Value</th><th>Why / dependency</th></tr>
+      <tr><td class="f">First-class query language over notes</td><td>SilverBullet, Athens</td>
+          <td><span class="pill med">MED</span></td><td><span class="pill high">HIGH</span></td>
+          <td>Read-only <code>/api/query?tag=&amp;unlinkedFrom=</code> over the SQLite index; consume in palette. <strong>Build before any new viz.</strong></td></tr>
+      <tr><td class="f">Attribute / typed metadata</td><td>Trilium, Capacities</td>
+          <td><span class="pill med">MED</span></td><td><span class="pill med">MED</span></td>
+          <td>Queryable K/V index from frontmatter; extends, doesn't replace, tags.</td></tr>
+      <tr><td class="f">Community / cluster coloring</td><td>Graphify (cluster)</td>
+          <td><span class="pill med">MED</span></td><td><span class="pill med">MED</span></td>
+          <td>Reuse color/legend + degree infra; color by detected community.</td></tr>
+      <tr><td class="f">Rename-proof ID links</td><td>org-roam</td>
+          <td><span class="pill low">LOW</span></td><td><span class="pill med">MED</span></td>
+          <td>Optional frontmatter <code>id:</code>; resolver change only. <strong>Gate behind a flag</strong> (breaks <code>[[name]]</code> muscle-memory).</td></tr>
+      <tr><td class="f">Minimap / overview</td><td>graph tools</td>
+          <td><span class="pill med">MED</span></td><td><span class="pill med">MED</span></td>
+          <td>Scope to 2D renderer; optional at large vaults.</td></tr>
+    </table>
+
+    <h3>Tier 3 — Consider / experimental</h3>
+    <table class="road">
+      <tr><th>Feature</th><th>Inspired by</th><th>Effort</th><th>Value</th><th>Why / dependency</th></tr>
+      <tr><td class="f">MCP server exposure</td><td>SwarmVault</td>
+          <td><span class="pill med">MED</span></td><td><span class="pill med">MED</span></td>
+          <td>Expose the vault over MCP for agent tooling; only the transferable sliver of server-model tools.</td></tr>
+      <tr><td class="f">Auto-tagging / auto-organization</td><td>Mem, Smart Connections</td>
+          <td><span class="pill high">HIGH</span></td><td><span class="pill med">MED</span></td>
+          <td>AI proposes/applies tags. Keep user agency — propose, don't auto-apply (two-tier approval already fits).</td></tr>
+      <tr><td class="f">Semantic / AI search</td><td>Smart Connections</td>
+          <td><span class="pill med">MED</span></td><td><span class="pill high">HIGH</span></td>
+          <td>Reuse existing embeddings for ranked search, not just linking. Natural follow-on to FTS5 in #18.</td></tr>
+    </table>
+  </section>
+
+  <section id="rejected">
+    <h2>Rejected — poor fit for a local-first Node/Tauri engine</h2>
+    <div class="grid">
+      <div class="card"><h4>Canvas / whiteboard <span class="pill rej">REJECT</span></h4>
+        <p>A third freeform renderer beside the 3D cloud + 2D force graph. Maintenance cost &gt; value (Logseq/Obsidian have it, but they don't have our dual renderer).</p></div>
+      <div class="card"><h4>Native mobile apps <span class="pill rej">REJECT</span></h4>
+        <p>Tauri desktop + WebGL 3D cloud don't port to React-Native without a full second client. HIGH effort, LOW fit.</p></div>
+      <div class="card"><h4>Object-DB / block-DB / Datascript <span class="pill rej">REJECT</span></h4>
+        <p>Block-addressed DB (Logseq/Athens/Roam) is a full rewrite. Our envelope + event-emit already capture the upside without it.</p></div>
+      <div class="card"><h4>CRDT multi-user sync <span class="pill rej">REJECT</span></h4>
+        <p>Real-time collab needs CRDT infra alien to single-user markdown + SQLite. Note the sync <em>pattern</em> (Joplin E2E file sync), skip the CRDT.</p></div>
+      <div class="card"><h4>Cloud / non-local-first storage <span class="pill rej">REJECT</span></h4>
+        <p>Capacities/Mem/Roam cloud abandon the markdown source-of-truth contract. Porting is a non-starter.</p></div>
+      <div class="card"><h4>Daily-notes-first capture <span class="pill rej">REJECT</span></h4>
+        <p>Journaling UX (Reflect/Mem) contradicts our vault/note model; Mem's AI auto-org replaces user agency we deliberately keep.</p></div>
+    </div>
+  </section>
+
+  <section id="sources">
+    <h2>Sources &amp; method</h2>
+    <p class="src">Comparison derived from a verified read of the lfe-mindlink engine/interface plus three research
+       memos in <code>docs/</code> (2026-07-19):
+       <a href="docs/research-broad-vault-tools.md">research-broad-vault-tools.md</a> (18-tool survey),
+       <a href="docs/research-graphify-architecture.md">research-graphify-architecture.md</a> (engine/arch),
+       <a href="docs/research-interface-features.md">research-interface-features.md</a> (interface features).
+       External references: Obsidian, Logseq, Smart Connections, reflect-open
+       (<a href="https://github.com/team-reflect/reflect-open">github.com/team-reflect/reflect-open</a>),
+       Graphify (<a href="https://github.com/Graphify-Labs/graphify">Graphify-Labs/graphify</a>),
+       SilverBullet, Athens, Trilium, SiYuan, TiddlyWiki, org-roam, SwarmVault.
+       Status symbols reflect documented capabilities as of the research date; plugin-dependent features are marked 🟡.</p>
+    <p class="src">Optimization foundation: GitHub issue
+       <a href="https://github.com/SEC-LFE/lfe-mindlink/issues/18">#18</a> (Optimize the read/index path) and its
+       13 child tickets. This report recommends <em>features</em>; #18 recommends the <em>performance</em> work they depend on.</p>
+  </section>
+
+</div>
+<footer>
+  lfe-mindlink feature comparison · generated 2026-07-19 · self-contained, offline-renderable.
+</footer>
+</body>
+</html>

@@ -51,3 +51,7 @@ CREATE INDEX IF NOT EXISTS idx_notes_status ON notes(status);
 CREATE INDEX IF NOT EXISTS idx_links_source ON links(source_note_id);
 CREATE INDEX IF NOT EXISTS idx_links_target ON links(target_note_id);
 CREATE INDEX IF NOT EXISTS idx_approval_status ON approval_queue(status);
+CREATE INDEX IF NOT EXISTS idx_notes_status ON notes(status);
+CREATE INDEX IF NOT EXISTS idx_links_source ON links(source_note_id);
+CREATE INDEX IF NOT EXISTS idx_links_target ON links(target_note_id);
+CREATE INDEX IF NOT EXISTS idx_approval_status ON approval_queue(status);

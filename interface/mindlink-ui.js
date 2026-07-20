@@ -38,6 +38,91 @@
     const s = Math.sqrt(1 - u * u);
     return { x: r * s * Math.cos(t), y: r * u * 0.8, z: r * s * Math.sin(t) };
   }
+  // ----------------------------------------------------------- Barnes-Hut
+  // Issue #18 / #26: for large graphs the O(n²) repulsion double-loop
+  // dominates layout cost. Below BH_LIMIT we keep the EXACT legacy
+  // double-loop (identical constants + Math.hypot arity) so the
+  // small-vault visual-parity regression test is untouched; above it we
+  // approximate repulsion with a Barnes-Hut tree (O(n log n)) using
+  // the same K and 2.2 / 1.6 factors.
+  const BH_LIMIT = 200;
+  const BH_THETA = 0.8;
+  function buildTree(pts, dim) {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const p of pts) for (let d = 0; d < dim; d++) {
+      const v = p[dim === 3 ? ["x", "y", "z"][d] : ["x", "y"][d]];
+      if (v < lo[d]) lo[d] = v;
+      if (v > hi[d]) hi[d] = v;
+    }
+    return insert({ lo, hi, kids: null, mass: 0, cm: null }, pts, dim);
+  }
+  function insert(node, pts, dim) {
+    if (pts.length === 1) { node.mass = 1; node.cm = { x: pts[0].x, y: pts[0].y, z: pts[0].z ?? 0 }; return node; }
+    if (!node.kids) {
+      const mid = [0, 1, 2].slice(0, dim).map((d) => (node.lo[d] + node.hi[d]) / 2);
+      node.kids = [];
+      const buckets = Array.from({ length: 1 << dim }, () => []);
+      for (const p of pts) {
+        let q = 0;
+        for (let d = dim - 1; d >= 0; d--) {
+          const v = p[dim === 3 ? ["x", "y", "z"][d] : ["x", "y"][d]];
+          if (v >= mid[d]) q |= 1 << (dim - 1 - d);
+        }
+        buckets[q].push(p);
+      }
+      for (let q = 0; q < buckets.length; q++) {
+        if (!buckets[q].length) continue;
+        const child = { lo: [...node.lo], hi: [...node.hi], kids: null, mass: 0, cm: null };
+        for (let d = 0; d < dim; d++) {
+          if ((q >> (dim - 1 - d)) & 1) child.lo[d] = mid[d]; else child.hi[d] = mid[d];
+        }
+        node.kids.push(insert(child, buckets[q], dim));
+      }
+    }
+    let m = 0, cx = 0, cy = 0, cz = 0;
+    for (const c of node.kids) { m += c.mass; cx += c.cm.x * c.mass; cy += c.cm.y * c.mass; cz += c.cm.z * c.mass; }
+    node.mass = m; node.cm = { x: cx / m, y: cy / m, z: cz / m };
+    return node;
+  }
+  function bhForce(node, p, f, K, factor, dim) {
+    if (!node || node.mass === 0) return;
+    if (!node.kids) {
+      const dx = p.x - node.cm.x, dy = p.y - node.cm.y, dz = dim === 3 ? p.z - node.cm.z : 0;
+      const d = Math.hypot(dx, dy, dz) || 1;
+      const rep = ((K * K) / (d * d)) * factor;
+      f.x += (dx / d) * rep; f.y += (dy / d) * rep; if (dim === 3) f.z += (dz / d) * rep;
+      return;
+    }
+    const dx = p.x - node.cm.x, dy = p.y - node.cm.y, dz = dim === 3 ? p.z - node.cm.z : 0;
+    const d = Math.hypot(dx, dy, dz) || 1;
+    const size = (node.hi[0] - node.lo[0]) || 1;
+    if (size / d < BH_THETA) {
+      const rep = ((K * K) / (d * d)) * factor * node.mass;
+      f.x += (dx / d) * rep; f.y += (dy / d) * rep; if (dim === 3) f.z += (dz / d) * rep;
+    } else for (const c of node.kids) bhForce(c, p, f, K, factor, dim);
+  }
+  function repulsion(pos, f, K, factor, dim, N) {
+    if (N <= BH_LIMIT) { // EXACT legacy double-loop (parity-safe, arity-matched)
+      for (let i = 0; i < N; i++) {
+        for (let j = i + 1; j < N; j++) {
+          const dx = pos[i].x - pos[j].x, dy = pos[i].y - pos[j].y, dz = dim === 3 ? pos[i].z - pos[j].z : 0;
+          const d = dim === 3 ? Math.hypot(dx, dy, dz) : Math.hypot(dx, dy);
+          const rep = ((K * K) / (d * d)) * factor;
+          const ux = dx / d, uy = dy / d, uz = dim === 3 ? dz / d : 0;
+          f[i].x += ux * rep; f[i].y += uy * rep; if (dim === 3) f[i].z += uz * rep;
+          f[j].x -= ux * rep; f[j].y -= uy * rep; if (dim === 3) f[j].z -= uz * rep;
+        }
+      }
+      return;
+    }
+    const pts = pos.map((p, i) => ({ x: p.x, y: p.y, z: p.z ?? 0, i }));
+    const tree = buildTree(pts, dim);
+    for (let i = 0; i < N; i++) {
+      const acc = { x: 0, y: 0, z: 0 };
+      bhForce(tree, pos[i], acc, K, factor, dim);
+      f[i].x += acc.x; f[i].y += acc.y; if (dim === 3) f[i].z += acc.z;
+    }
+  }
 
   // ----------------------------------------------------------- force layout
   // Unified 2D/3D force-directed simulation. `dim` selects the branch that
@@ -69,16 +154,9 @@
       const ITERS = Math.max(12, Math.round((settled ? 30 : 200) * Math.min(1, 250 / Math.max(N, 1))));
       for (let it = 0; it < ITERS; it++) {
         const f = pos.map(() => ({ x: 0, y: 0, z: 0 }));
-        for (let i = 0; i < N; i++) {
-          for (let j = i + 1; j < N; j++) {
-            let dx = pos[i].x - pos[j].x, dy = pos[i].y - pos[j].y, dz = pos[i].z - pos[j].z;
-            const d = Math.hypot(dx, dy, dz) || 1;
-            const rep = ((K * K) / (d * d)) * 2.2;
-            dx /= d; dy /= d; dz /= d;
-            f[i].x += dx * rep; f[i].y += dy * rep; f[i].z += dz * rep;
-            f[j].x -= dx * rep; f[j].y -= dy * rep; f[j].z -= dz * rep;
-          }
-        }
+        // Issue #18 / #26: exact O(n²) for small vaults (parity), Barnes-Hut
+        // (O(n log n)) above BH_LIMIT — same K + 2.2 factor either way.
+        repulsion(pos, f, K, 2.2, 3, N);
         for (const e of edges) {
           const a = idx.get(e.a), b = idx.get(e.b);
           if (a === undefined || b === undefined) continue;
@@ -101,15 +179,9 @@
       const ITERS = settled ? 40 : 250;
       for (let iter = 0; iter < ITERS; iter++) {
         const f = pos.map(() => ({ x: 0, y: 0 }));
-        for (let i = 0; i < pos.length; i++) {
-          for (let j = i + 1; j < pos.length; j++) {
-            let dx = pos[i].x - pos[j].x, dy = pos[i].y - pos[j].y;
-            let d = Math.hypot(dx, dy) || 1;
-            const rep = ((K * K) / d / d) * 1.6;
-            f[i].x += (dx / d) * rep; f[i].y += (dy / d) * rep;
-            f[j].x -= (dx / d) * rep; f[j].y -= (dy / d) * rep;
-          }
-        }
+        // Issue #18 / #26: exact O(n²) for small vaults (parity), Barnes-Hut
+        // (O(n log n)) above BH_LIMIT — same K and 1.6 factor either way.
+        repulsion(pos, f, K, 1.6, 2, pos.length);
         for (const e of edges) {
           const a = idx.get(e.a), b = idx.get(e.b);
           if (a === undefined || b === undefined) continue;

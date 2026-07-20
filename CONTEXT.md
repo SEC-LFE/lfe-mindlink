@@ -37,6 +37,8 @@ app — a Node engine (`engine/`), a web interface (`interface/`), and a Rust sh
   happens on disk without an approval.
 - **chat / approvals dock** — the conversation surface with the AI and the queue of pending
   turns (dashed + amber badges), separated as CHAT / APPROVALS side tabs.
+- **NoteMutation envelope** — the shared "mutate an existing note" primitive (ADR 001): one deep module `engine/src/core/noteMutation.js` owns the guard → mutate → re-sync contract via `mutateExisting(relPath, mutator)`. Every existing-note edit (setTags/setGroup/saveNote/editNote/autolinkNote/linkNotes + the reset allow-set) routes its path-escape + exists check and post-`sync()` through it, so the safety contract lives in one place. `absInsideVault` is the single strict escape predicate (rejects the vault root and traversal).
+- **engine facade / ctx** — the object the Engine hands each sub-controller (see `engine.js`). It exposes `vaultPath`, `db`, `settings`, `sync`, `adapter`, `groupsConfig`, `indexer`, plus the ADR 001 additions `noteGroup(relPath)` and `invalidateAdapter()`. Controllers resolve a note's group and drop the cached AI adapter *through ctx*, never via `ctx.engine` internals.
 
 ## Conventions the skills must follow
 

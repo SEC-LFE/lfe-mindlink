@@ -15,7 +15,7 @@ import {
   listFolderEntries,
   scanHiddenCandidates,
   listIngestibleFiles,
-} from "./vault.js";
+} from "./vault/walk.js";
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "mindlink-issue4-"));
 const w = (rel, body = "") => {
   const p = path.join(root, rel);

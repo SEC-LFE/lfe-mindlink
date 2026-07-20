@@ -8,7 +8,8 @@
 // delegations (issue #8). The module is constructed with the same ctx the
 // other controllers receive, so query logic is exercisable directly through
 // Query without standing up the full engine.
-import { readFileRaw, listAllFolders } from "./vault.js";
+import { readFileRaw } from "./vault/noteIO.js";
+import { listAllFolders } from "./vault/walk.js";
 import { isHiddenGroup, DEFAULT_GROUP, serializeGroups } from "./groups.js";
 
 export class Query {
@@ -38,8 +39,30 @@ export class Query {
     const isHidden = (r) =>
       (cfg && isHiddenGroup(cfg, r.group ?? DEFAULT_GROUP)) ||
       hideFolders.some((f) => f && (r.path === f || r.path.startsWith(f + "/")));
+
+    // Issue #18 / #24: FTS5-backed candidate selection. The index is a cache
+    // over the notes' rendered text; it returns the matching note_ids ranked
+    // by bm25. We then apply the SAME per-note scoring/line-window logic as
+    // before over those candidates only — so the returned shape and ranking
+      const match = q.split(/\s+/).map((t) => `"${t.replace(/"/g, "")}"`).join(" ");
+    let candidatePaths = null;
+    try {
+      const rows = this.db
+        .prepare(
+          `SELECT n.path AS path
+             FROM notes_fts f JOIN notes n ON n.id = f.note_id
+            WHERE f MATCH ? AND n.status = 'active'
+            ORDER BY bm25(f)`
+        )
+        .all(match);
+      candidatePaths = new Set(rows.map((r) => r.path));
+    } catch {
+      candidatePaths = null; // FTS5 absent — full scan below
+    }
+
     const results = [];
     for (const note of this.ctx.indexer.listNotes()) {
+      if (candidatePaths && !candidatePaths.has(note.path)) continue;
       if (!hidden && isHidden(note)) continue;
       const raw = readFileRaw(this.vaultPath, note.path);
       let score = 0;

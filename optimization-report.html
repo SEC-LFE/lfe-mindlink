@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LFE Mindlink — Optimization Report</title>
+<style>
+  :root{
+    --bg:#0B0D0E; --panel:#14171A; --panel-raised:#1A1E22;
+    --border:#262B2F; --border-soft:#1E2225;
+    --text:#E7EBEC; --text-dim:#8A9298; --text-faint:#7E8790;
+    --accent:#5FBFB3; --accent-dim:#3A7A72; --accent-glow:rgba(95,191,179,0.14);
+    --warn:#C99A5B; --warn-glow:rgba(201,154,91,0.14);
+    --danger:#EB6B5A;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:"Inter",-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);
+    font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1080px;margin:0 auto;padding:32px 24px 96px}
+  h1,h2,h3,h4{font-family:var(--mono);font-weight:600;letter-spacing:.01em;line-height:1.25}
+  h1{font-size:26px;margin:0 0 6px}
+  h2{font-size:19px;margin:44px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+  h3{font-size:15px;margin:26px 0 8px;color:var(--text)}
+  p{margin:10px 0}
+  a{color:var(--accent);text-decoration:none;border-bottom:1px solid var(--accent-glow)}
+  a:hover{border-bottom-color:var(--accent)}
+  code,kbd{font-family:var(--mono);font-size:12.5px;background:var(--panel-raised);
+    border:1px solid var(--border);border-radius:4px;padding:1px 5px;color:var(--text)}
+  pre{font-family:var(--mono);font-size:12px;line-height:1.55;background:var(--panel);
+    border:1px solid var(--border);border-radius:6px;padding:12px 14px;overflow:auto;color:var(--text-dim)}
+  pre .c{color:var(--text-faint)} pre .k{color:var(--accent)} pre .w{color:var(--warn)}
+  .sub{color:var(--text-dim);font-family:var(--mono);font-size:12.5px;margin-top:2px}
+  .label{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-faint)}
+  .hero{background:linear-gradient(180deg,var(--panel),var(--bg));border:1px solid var(--border);
+    border-radius:12px;padding:22px 24px;margin:18px 0 8px}
+  .pill{display:inline-block;font-family:var(--mono);font-size:10.5px;letter-spacing:.05em;
+    border:1px solid var(--border);border-radius:999px;padding:2px 10px;color:var(--text-dim);margin:0 6px 6px 0}
+  .pill.p0{color:var(--danger);border-color:rgba(235,107,90,.4)}
+  .pill.p1{color:var(--accent);border-color:var(--accent-dim)}
+  .pill.p2{color:var(--warn);border-color:rgba(201,154,91,.4)}
+  .pill.p3{color:var(--text-dim);border-color:var(--border)}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13.5px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--border-soft);vertical-align:top}
+  th{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-faint);font-weight:600}
+  tr:hover td{background:rgba(255,255,255,.012)}
+  .mono{font-family:var(--mono)}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px 20px;margin:16px 0}
+  .card h3{margin-top:0}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .kv{display:grid;grid-template-columns:130px 1fr;gap:4px 14px;font-size:13px;margin:8px 0}
+  .kv dt{font-family:var(--mono);font-size:11px;color:var(--text-faint);text-transform:uppercase;letter-spacing:.05em;padding-top:2px}
+  .kv dd{margin:0}
+  .tag{font-family:var(--mono);font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid var(--border)}
+  .tag.now{color:var(--text-dim);background:var(--panel-raised)}
+  .tag.proposed{color:var(--accent);border-color:var(--accent-dim);background:var(--accent-glow)}
+  .tag.win{color:var(--danger);border-color:rgba(235,107,90,.4)}
+  .meter{height:8px;border-radius:999px;background:var(--panel-raised);border:1px solid var(--border);overflow:hidden;margin-top:4px}
+  .meter > i{display:block;height:100%;background:var(--accent)}
+  .meter.warn > i{background:var(--warn)}
+  .meter.danger > i{background:var(--danger)}
+  .callout{border-left:3px solid var(--accent-dim);background:var(--accent-glow);
+    padding:10px 14px;border-radius:0 6px 6px 0;margin:14px 0;font-size:13.5px}
+  .callout.warn{border-left-color:var(--warn);background:var(--warn-glow)}
+  .callout.danger{border-left-color:var(--danger);background:rgba(235,107,90,.1)}
+  .num{font-family:var(--mono);color:var(--accent)}
+  .nowrap{white-space:nowrap}
+  .foot{margin-top:60px;padding-top:18px;border-top:1px solid var(--border);color:var(--text-faint);font-size:12px;font-family:var(--mono)}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;font-family:var(--mono);font-size:11px;color:var(--text-dim);margin:6px 0 0}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:middle}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>LFE Mindlink — Optimization Report</h1>
+  <div class="sub">Pre-feature performance audit · engine + interface · 2026-07-19</div>
+  <div style="margin-top:10px">
+    <span class="pill p0">P0 · foundational</span>
+    <span class="pill p1">P1 · high-leverage</span>
+    <span class="pill p2">P2 · scaling &amp; transport</span>
+    <span class="pill p3">P3 · polish</span>
+  </div>
+
+  <div class="hero">
+    <p style="margin-top:0"><strong>Headline:</strong> the engine is correct and well-factored, but it
+    pays a <em>full-vault reconcile on every read</em>. <code>getGraph()</code>, <code>search()</code> and
+    <code>chat()</code> each call <code>sync()</code>, and the interface polls <code>/api/graph</code>
+    <strong>every 15&nbsp;s</strong> — so the server re-walks every <code>.md</code> file, re-parses every
+    frontmatter, and <strong>drops and rebuilds the entire <code>links</code> table</strong> on a timer,
+    whether or not anything changed. At personal-vault scale this is "well under a second"; at the
+    advertised home-directory scale it is a constant, repeated, O(N) storm.</p>
+    <p style="margin-bottom:0">Every recommendation below is an <strong>optimization of the current system</strong>,
+    not a new feature. Sequencing is explicit: <strong>land P0 → P1 before any new capability</strong>, so the
+    foundation is fast before it grows.</p>
+  </div>
+
+  <h2>1 · How this was produced</h2>
+  <p>I read the project end to end — <code>README.md</code>, <code>PRODUCT.md</code>, <code>CONTEXT.md</code>,
+  <code>DESIGN.md</code>, <code>docs/ARCHITECTURE.md</code>, the engine source
+  (<code>engine/src/core/*</code>), the HTTP bridge (<code>server.js</code>), and the client
+  (<code>interface/app.js</code>, <code>mindlink-ui.js</code>, <code>index.html</code>) — and traced the
+  read path from UI poll to disk. I then pressure-tested the approach against how comparable local-first /
+  graph tools actually scale.</p>
+
+  <div class="card">
+    <h3 style="margin-bottom:6px">Comparable projects researched (online)</h3>
+    <div class="legend">
+      <span><span class="dot" style="background:var(--accent)"></span><a href="https://github.com/brianpetro/obsidian-smart-connections" target="_blank" rel="noopener">Smart Connections</a> · 5.3k★</span>
+      <span><span class="dot" style="background:var(--accent)"></span><a href="https://github.com/team-reflect/reflect-open" target="_blank" rel="noopener">reflect-open</a> · 1.3k★</span>
+      <span><span class="dot" style="background:var(--accent)"></span><a href="https://www.sigmajs.org/" target="_blank" rel="noopener">Sigma.js</a> · graph viz</span>
+      <span><span class="dot" style="background:var(--accent)"></span><a href="https://github.com/graphology/graphology" target="_blank" rel="noopener">graphology</a></span>
+      <span><span class="dot" style="background:var(--accent)"></span><a href="https://github.com/d3/d3-force" target="_blank" rel="noopener">d3-force</a> · 2k★</span>
+      <span><span class="dot" style="background:var(--accent)"></span><a href="https://www.sqlite.org/fts5.html" target="_blank" rel="noopener">SQLite FTS5</a></span>
+    </div>
+    <p style="margin-bottom:0;font-size:13.5px">Takeaways that shaped this report: local embedding-based linking is a proven,
+    key-free pattern (Smart Connections — the same Phase-2 idea Mindlink already ships); graph renderers that
+    scale to thousands of nodes use <strong>WebGL + Barnes-Hut</strong> (Sigma.js), not a double-loop on canvas
+    (d3-force's quadtree is the canonical O(N·logN) repulsion trick); and real note tools make search an
+    <strong>indexed query</strong> (FTS5 ships inside SQLite / better-sqlite3), not a per-file scan.</p>
+  </div>
+
+  <h2>2 · The problem in one picture</h2>
+  <pre><span class="c">// interface/app.js:682 — the UI polls forever while visible</span>
+setInterval(() =&gt; { if (!document.hidden) refresh(); }, <span class="w">15000</span>);
+
+<span class="c">// app.js:155 → refresh() → /api/graph</span>
+<span class="c">// engine/src/core/query.js:67 → getGraph() runs a FULL sync first</span>
+getGraph() { <span class="k">this.ctx.sync();</span> /* then reads notes + links */ }
+
+<span class="c">// indexer.js:76 — sync reconciles the WHOLE vault every time</span>
+sync() {
+  let result = <span class="k">this.#reconcile();</span>        <span class="c">// walk all .md, parse all, …</span>
+  const linkmap = this.#applyLinkmap();   <span class="c">// inline links across ALL notes</span>
+  if (linkmap.changed &gt; 0) result = this.#reconcile(); <span class="c">// …and again</span>
+}
+
+<span class="c">// indexer.js:133 — reconcile nukes &amp; rebuilds every edge, every time</span>
+this.db.prepare(<span class="w">"DELETE FROM links"</span>).run();
+<span class="c">// then re-extract [[wikilinks]] from every file and re-INSERT all edges</span></pre>
+
+  <div class="callout danger">
+    A single open graph window causes: <strong>1 full filesystem walk + N file parses + a complete
+    <code>links</code> table wipe-and-rebuild + a linkmap pass over all N notes</strong>, repeated at least
+    every 15&nbsp;s, <em>and again every time the user searches or chats</em>. None of it is conditional on
+    anything having changed. The client is smart enough to skip re-render when the JSON is byte-identical
+    (<code>app.js</code> signature guard) — but the server has already paid the full cost to produce that JSON.
+  </div>
+
+  <h2>3 · Prioritized recommendations</h2>
+  <p class="sub">Ordered by leverage-per-unit-risk. Effort: S (&lt;½ day) · M (½–2 days) · L (&gt;2 days). Impact on steady-state latency &amp; scaling.</p>
+
+  <table>
+    <thead>
+      <tr><th>#</th><th>Change</th><th>Why it matters</th><th>Impact</th><th>Effort</th><th>Risk</th><th>Pri</th></tr>
+    </thead>
+    <tbody>
+      <tr><td class="mono">O1</td><td><strong>Incremental reconcile</strong> keyed by file fingerprint (mtime+size, hash on conflict)</td><td>Stops the every-read full walk/parse/rebuild</td><td class="num">O(N)→O(changed)</td><td>M</td><td>Med</td><td class="nowrap"><span class="pill p0">P0</span></td></tr>
+      <tr><td class="mono">O2</td><td><strong>Don't rebuild <code>links</code> wholesale</strong> — only rebuild edges for changed notes</td><td>Removes the O(E) wipe-and-reinsert on every sync</td><td class="num">O(E)→O(ΔE)</td><td>S</td><td>Low</td><td class="nowrap"><span class="pill p0">P0</span></td></tr>
+      <tr><td class="mono">O3</td><td><strong>Server short-circuit when nothing changed</strong> (skip reconcile if vault fingerprint stable)</td><td>Kills the 15&nbsp;s poll storm even before O1 lands</td><td class="num">15&nbsp;s→0</td><td>S</td><td>Low</td><td class="nowrap"><span class="pill p0">P0</span></td></tr>
+      <tr><td class="mono">O4</td><td><strong>Fingerprint-aware <code>ensureEmbeddings</code></strong> — stop re-reading every file</td><td><code>ensureEmbeddings</code> reads all N files per add/edit</td><td class="num">O(N)→O(changed)</td><td>S</td><td>Low</td><td class="nowrap"><span class="pill p1">P1</span></td></tr>
+      <tr><td class="mono">O5</td><td><strong><code>inlineLinkBody</code> combined-regex</strong> (one pass per line)</td><td>Linkmap runs over all notes each sync; current is O(lines×terms)</td><td class="num">quadratic→linear</td><td>S</td><td>Low</td><td class="nowrap"><span class="pill p1">P1</span></td></tr>
+      <tr><td class="mono">O6</td><td><strong>FTS5 full-text index</strong> instead of file scan + <code>indexOf</code></td><td><code>search()</code> reads every file &amp; scans per keystroke</td><td class="num">O(N·size)→O(hits)</td><td>M</td><td>Med</td><td class="nowrap"><span class="pill p1">P1</span></td></tr>
+      <tr><td class="mono">O7</td><td><strong>Cache <code>listNotes()</code></strong> (invalidate at sync)</td><td>Called by graph/search/linkmap/proposeLinks each request</td><td class="num">K agg→1</td><td>S</td><td>Low</td><td class="nowrap"><span class="pill p1">P1</span></td></tr>
+      <tr><td class="mono">O8</td><td><strong><code>proposeLinks</code> memoize</strong> token sets + unpacked vectors</td><td>Re-tokenizes &amp; re-allocates per draft (N drafts)</td><td class="num">allocs↓</td><td>S</td><td>Low</td><td class="nowrap"><span class="pill p2">P2</span></td></tr>
+      <tr><td class="mono">O9</td><td><strong>3D layout Barnes-Hut + persisted positions</strong></td><td><code>forceLayout</code> is O(N²) per iter × up to 250 iters</td><td class="num">O(N²)→O(N·logN)</td><td>M</td><td>Med</td><td class="nowrap"><span class="pill p2">P2</span></td></tr>
+      <tr><td class="mono">O10</td><td><strong>SSE push</strong> subscribe to <code>ctx.emit('note-changed')</code></td><td>Replaces 15&nbsp;s polling; removes reconcile-on-poll entirely</td><td class="num">poll→push</td><td>M</td><td>Med</td><td class="nowrap"><span class="pill p2">P2</span></td></tr>
+      <tr><td class="mono">O11</td><td><strong><code>resolveWikilink</code> lookup map</strong></td><td>O(N) linear scan per <code>[[link]]</code> at render</td><td class="num">O(N)→O(1)</td><td>S</td><td>Low</td><td class="nowrap"><span class="pill p3">P3</span></td></tr>
+      <tr><td class="mono">O12</td><td><strong>Tag-id cache in <code>setTags</code></strong></td><td>Per-tag SELECT id inside the reconcile transaction</td><td class="num">queries↓</td><td>S</td><td>Low</td><td class="nowrap"><span class="pill p3">P3</span></td></tr>
+    </tbody>
+  </table>
+
+  <h2>4 · Deep dives — current vs proposed</h2>
+
+  <!-- O1 -->
+  <div class="card">
+    <h3>O1 · Incremental reconcile keyed by file fingerprint <span class="pill p0">P0</span></h3>
+    <div class="kv">
+      <dt>Evidence</dt><dd><code>indexer.js:76</code> sync → <code>#reconcile()</code> · <code>query.js:34,67</code> getGraph/search call sync · <code>app.js:682</code> 15&nbsp;s poll</dd>
+      <dt>Problem</dt><dd>Every read walks <em>all</em> <code>.md</code> files, parses every frontmatter, and re-upserts every note — regardless of what changed.</dd>
+      <dt>Impact</dt><dd class="num">O(N) disk reads/parses per read → O(changed)</dd>
+      <dt>Effort</dt><dd>M · <dt>Risk</dt><dd>Med (must preserve the "files win" invariant)</dd>
+    </div>
+    <div class="grid">
+      <div>
+        <span class="tag now">current</span>
+        <pre><span class="c">// reconcile reads &amp; parses EVERY file</span>
+for (const p of listMarkdownFiles(vault)) {
+  parseNote(vault, p);   <span class="c">// full parse, always</span>
+  validateNote(...);
+}</pre>
+      </div>
+      <div>
+        <span class="tag proposed">proposed</span>
+        <pre><span class="c">// cheap stat per file; parse only if mtime+size moved</span>
+const fp = stat(p);
+if (seen.has(p) &amp;&amp; meta.get(p) === fp) continue;
+parseNote(vault, p);            <span class="c">// changed only</span>
+meta.set(p, fp);</pre>
+      </div>
+    </div>
+    <p style="margin-bottom:0;font-size:13.5px"><strong>How:</strong> add a small <code>file_meta(path, mtime, size, content_hash)</code> table (or reuse <code>notes</code> columns). On sync, enumerate paths (the walk is already cheap — it's the parses that cost), <code>stat</code> each, and reconcile only files whose fingerprint differs. Deletions still handled by the existing "on-disk set minus known set" diff. This keeps the exact same "files win" guarantee — it only stops re-doing work for unchanged files.</p>
+  </div>
+
+  <!-- O2 -->
+  <div class="card">
+    <h3>O2 · Stop rebuilding the <code>links</code> table wholesale <span class="pill p0">P0</span></h3>
+    <div class="kv">
+      <dt>Evidence</dt><dd><code>indexer.js:133</code> <code>DELETE FROM links</code> + full re-insert, every reconcile</dd>
+      <dt>Problem</dt><dd>Edges are re-derived from scratch on every sync even when no <code>[[wikilink]]</code> changed.</dd>
+      <dt>Impact</dt><dd class="num">O(E) writes/read → O(ΔE)</dd>
+      <dt>Effort</dt><dd>S · <dt>Risk</dt><dd>Low</dd>
+    </div>
+    <div class="grid">
+      <div><span class="tag now">current</span>
+        <pre>DELETE FROM links;            <span class="c">// nuke all</span>
+for (note of parsed)
+  for (t of extractWikilinks(note))
+    INSERT OR IGNORE links …; <span class="c">// re-add all</span></pre></div>
+      <div><span class="tag proposed">proposed</span>
+        <pre><span class="c">// only for notes whose body changed</span>
+DELETE FROM links
+  WHERE source_note_id IN (changedIds);
+for (note of changed)
+  for (t of extractWikilinks(note))
+    INSERT OR IGNORE links …;</pre></div>
+    </div>
+    <p style="margin-bottom:0;font-size:13.5px">Pairs with O1: once you know which notes changed, you only touch their edges. Unchanged notes keep their edges. Self-heals identically because the rebuild source is the same <code>[[wikilinks]]</code> in files.</p>
+  </div>
+
+  <!-- O3 -->
+  <div class="card">
+    <h3>O3 · Server short-circuit when nothing changed <span class="pill p0">P0</span></h3>
+    <div class="kv">
+      <dt>Evidence</dt><dd><code>query.js:34,67</code> unconditional <code>this.ctx.sync()</code> at the top of getGraph/search</dd>
+      <dt>Problem</dt><dd>Even a no-op sync runs before returning graph/search data — so the 15&nbsp;s poll always pays full cost.</dd>
+      <dt>Impact</dt><dd class="num">15&nbsp;s full reconcile → near-zero when stable</dd>
+      <dt>Effort</dt><dd>S · <dt>Risk</dt><dd>Low</dd>
+    </div>
+    <p style="margin-bottom:0;font-size:13.5px"><strong>Quick win, lands before O1:</strong> make <code>sync()</code> first compute a cheap vault-level fingerprint (walk + stat, no parse) and early-return the cached result if it matches the last successful sync. This alone removes the polling storm today; O1/O2 then make a <em>real</em> change cheap. Net: the interface can keep its 15&nbsp;s poll, and steady state costs nothing.</p>
+  </div>
+
+  <!-- O4 -->
+  <div class="card">
+    <h3>O4 · Fingerprint-aware <code>ensureEmbeddings</code> <span class="pill p1">P1</span></h3>
+    <div class="kv">
+      <dt>Evidence</dt><dd><code>engine.js:150-165</code> loops active notes, <code>readFileRaw</code> each, sha1-compares to stored hash</dd>
+      <dt>Problem</dt><dd>Runs inside <code>addNote</code>/<code>editNote</code>; re-reads <em>every</em> file to learn what changed, every time a draft is made.</dd>
+      <dt>Impact</dt><dd class="num">O(N) reads/add → O(changed)</dd>
+      <dt>Effort</dt><dd>S · <dt>Risk</dt><dd>Low</dd>
+    </div>
+    <div class="grid">
+      <div><span class="tag now">current</span>
+        <pre>for (row of activeNotes) {
+  raw = readFileRaw(vault, row.path); <span class="c">// read ALL</span>
+  hash = sha1(raw);
+  if (hash === row.content_hash) continue;
+  embed(raw);                     <span class="c">// then embed changed</span>
+}</pre></div>
+      <div><span class="tag proposed">proposed</span>
+        <pre><span class="c">// store mtime+size at sync (O1)</span>
+for (row of activeNotes) {
+  if (row.mtime === stat.mtime &amp;&amp;
+      row.size === stat.size) continue; <span class="c">// skip, no read</span>
+  raw = readFileRaw(vault, row.path);
+  embed(raw);
+}</pre></div>
+    </div>
+    <p style="margin-bottom:0;font-size:13.5px">Also: <code>content_hash</code> can be computed during O1's parse (which already reads the file) so embeddings never re-hash. Independent of O1 but shares the same <code>file_meta</code> table.</p>
+  </div>
+
+  <!-- O5 -->
+  <div class="card">
+    <h3>O5 · <code>inlineLinkBody</code> combined-regex <span class="pill p1">P1</span></h3>
+    <div class="kv">
+      <dt>Evidence</dt><dd><code>linker.js:47-86</code> per-term split + regex; <code>indexer.js:154-194</code> applyLinkmap runs it over <em>every</em> note on <em>every</em> sync</dd>
+      <dt>Problem</dt><dd>For each line, for each term it <code>line.split(…)</code> and regex-tests — O(lines × terms). With T terms (≈ one per note) this is quadratic per body, applied to all N notes each sync.</dd>
+      <dt>Impact</dt><dd class="num">O(lines·terms) → O(lines)</dd>
+      <dt>Effort</dt><dd>S · <dt>Risk</dt><dd>Low (keep first-mention + skip-rules)</dd>
+    </div>
+    <div class="grid">
+      <div><span class="tag now">current</span>
+        <pre>for (const {term} of terms) {      <span class="c">// per term…</span>
+  const parts = line.split(/(\[\[.*\]\]|`.*`)/);
+  const re = new RegExp(`(?!…)(${term})(?!…)`,"i");
+  /* test each part */
+}</pre></div>
+      <div><span class="tag proposed">proposed</span>
+        <pre><span class="c">// longest-first alternation, one pass</span>
+const re = new RegExp(
+  `(?<![\\w-])(${terms.join("|")})(?![\\w-])`,"gi");
+line = line.replace(re, (m,t)=&gt; linkOnce(t));
+<span class="c">// guard code/heading/Related lines as today</span></pre></div>
+    </div>
+    <p style="margin-bottom:0;font-size:13.5px">Build the combined regex once per body (terms already sorted longest-first). Each line is scanned a single time; first-mention-per-target is preserved by the same <code>usedTargets</code> set. This is the canonical fix and makes the linkmap-on-every-sync affordable at scale. Same technique speeds <code>autolinkNote</code>.</p>
+  </div>
+
+  <!-- O6 -->
+  <div class="card">
+    <h3>O6 · FTS5 full-text index <span class="pill p1">P1</span></h3>
+    <div class="kv">
+      <dt>Evidence</dt><dd><code>query.js:34,45,53</code> search calls sync, then <code>readFileRaw</code> every note + <code>indexOf(q)</code> per line</dd>
+      <dt>Problem</dt><dd>Search is O(N·fileSize) on every keystroke-backed query, and also triggers a full reconcile first. The SQLite cache is never used for search.</dd>
+      <dt>Impact</dt><dd class="num">O(N·size) → O(ranked hits)</dd>
+      <dt>Effort</dt><dd>M · <dt>Risk</dt><dd>Med (new virtual table; still files-win via rebuild)</dd>
+    </div>
+    <div class="grid">
+      <div><span class="tag now">current</span>
+        <pre>for (note of listNotes()) {     <span class="c">// every file</span>
+  raw = readFileRaw(vault, note.path);
+  for (line of raw.split("\n"))
+    if (line.indexOf(q) !== -1) /* count */;
+}</pre></div>
+      <div><span class="tag proposed">proposed</span>
+        <pre><span class="c">// populated at sync (O1)</span>
+CREATE VIRTUAL TABLE ft USING fts5(path,title,tags,body);
+SELECT path,rank FROM ft WHERE ft MATCH ?
+  ORDER BY rank;            <span class="c">// indexed</span></pre></div>
+    </div>
+    <p style="margin-bottom:0;font-size:13.5px">FTS5 ships inside SQLite / better-sqlite3 (confirmed: <code>sqlite.org/fts5.html</code>), so no new dependency. Populate it during the incremental reconcile (only re-index changed notes). This is also the engine-side foundation for the "first-class queries over the graph" idea already noted in the existing research docs — optimization now, feature-enabler later.</p>
+  </div>
+
+  <!-- O7 -->
+  <div class="card">
+    <h3>O7 · Cache <code>listNotes()</code> <span class="pill p1">P1</span></h3>
+    <div class="kv">
+      <dt>Evidence</dt><dd><code>indexer.js</code> <code>listNotes()</code> runs a <code>GROUP_CONCAT</code> aggregation; called by getGraph, search, applyLinkmap, proposeLinks, approvals</dd>
+      <dt>Problem</dt><dd>Re-aggregates all notes+tags on every call; multiple callers within one request each pay it.</dd>
+      <dt>Impact</dt><dd class="num">K aggregations → 1 (per sync)</dd>
+      <dt>Effort</dt><dd>S · <dt>Risk</dt><dd>Low</dd>
+    </div>
+    <p style="margin-bottom:0;font-size:13.5px">Cache the active-notes array on the Indexer, invalidated at the start of each successful <code>sync()</code>. Cheap, and multiplies the benefit of O1 (one parse → many reads).</p>
+  </div>
+
+  <!-- O8 -->
+  <div class="card">
+    <h3>O8 · <code>proposeLinks</code> memoize token sets + unpacked vectors <span class="pill p2">P2</span></h3>
+    <div class="kv">
+      <dt>Evidence</dt><dd><code>linker.js:159,209</code> per-note <code>tokenize(title+tags)</code> + <code>unpackVector(note.embedding)</code> + 384-dim cosine, every draft</dd>
+      <dt>Problem</dt><dd>Chat→add drafting is frequent; each draft re-tokenizes all N notes and allocates a fresh <code>Float32Array</code> per note for the cosine.</dd>
+      <dt>Impact</dt><dd class="num">allocs &amp; re-tokenize ↓</dd>
+      <dt>Effort</dt><dd>S · <dt>Risk</dt><dd>Low</dd>
+    </div>
+    <p style="margin-bottom:0;font-size:13.5px">Build a per-note cache (token Set + unpacked Float32Array) refreshed at sync; reuse across drafts. The group-eligibility <code>continue</code> already skips cosine for ineligible targets, so this mainly removes redundant work for the notes that <em>are</em> scored. For very large vaults, a flat cosine scan is fine, but caching avoids re-allocation churn.</p>
+  </div>
+
+  <!-- O9 -->
+  <div class="card">
+    <h3>O9 · 3D layout Barnes-Hut + persisted positions <span class="pill p2">P2</span></h3>
+    <div class="kv">
+      <dt>Evidence</dt><dd><code>mindlink-ui.js:69-93</code> double-loop over all nodes each iteration, up to 250 iters; called from <code>index.html:2416</code></dd>
+      <dt>Problem</dt><dd>Repulsion is O(N²) per iteration. The code already scales <em>iterations</em> down with N, but each iteration is still quadratic. Re-runs whenever the graph signature changes (active use).</dd>
+      <dt>Impact</dt><dd class="num">O(N²) → O(N·logN)</dd>
+      <dt>Effort</dt><dd>M · <dt>Risk</dt><dd>Med (must keep visual parity — see note)</dd>
+    </div>
+    <div class="grid">
+      <div><span class="tag now">current</span>
+        <pre>for (it=0; it&lt;ITERS; it++) {
+  for (i) for (j&gt;i) {        <span class="c">// N² pairs</span>
+    rep = K*K/d²;
+    f[i]+=…; f[j]-=…;
+  }
+}</pre></div>
+      <div><span class="tag proposed">proposed</span>
+        <pre><span class="c">// quadtree (Barnes-Hut, à la d3-force)</span>
+for (it=0; it&lt;ITERS; it++) {
+  tree = buildQuad(nodes);
+  for (n of nodes)
+    f[n] += repFrom(tree, n, theta);
+}</pre></div>
+    </div>
+    <p style="margin-bottom:0;font-size:13.5px">The biggest lever is <strong>not re-laying-out</strong>: persist computed positions (the client already keeps <code>state.positions</code>) and only re-run the sim when the node/edge <em>set</em> changes, not when any note's text changes. For home-directory-scale vaults, consider a WebGL renderer (Sigma.js / graphology prove thousands of nodes are fine on GPU). To preserve the "EXACT layout" regression contract in <code>__mindlink_ui_test.mjs</code>, keep the old algorithm as the seed for small N and only switch the approximation in once N exceeds a threshold.</p>
+  </div>
+
+  <!-- O10 -->
+  <div class="card">
+    <h3>O10 · SSE push instead of polling <span class="pill p2">P2</span></h3>
+    <div class="kv">
+      <dt>Evidence</dt><dd><code>engine.js</code> <code>ctx.emit('note-changed', …)</code> EventEmitter exists but <code>server.js</code> never subscribes; <code>app.js:682</code> polls every 15&nbsp;s</dd>
+      <dt>Problem</dt><dd>The mutation envelope already emits events; the bridge ignores them and the UI keeps polling, which (pre-O3) means a full reconcile every 15&nbsp;s.</dd>
+      <dt>Impact</dt><dd class="num">timer poll → event push</dd>
+      <dt>Effort</dt><dd>M · <dt>Risk</dt><dd>Med</dd>
+    </div>
+    <p style="margin-bottom:0;font-size:13.5px">Add a <code>GET /api/events</code> SSE stream the bridge pushes <code>note-changed</code>/<code>approvals-changed</code> on. The UI subscribes and refreshes only on a real event. This removes the poll entirely and, combined with O3, means the server does zero reconcile work while the vault is idle. The existing EventEmitter is the exact seam the architecture docs say "the HTTP bridge will subscribe to" — this is finishing that thought.</p>
+  </div>
+
+  <!-- O11 / O12 -->
+  <div class="card">
+    <h3>O11 · <code>resolveWikilink</code> lookup map &nbsp;·&nbsp; O12 · tag-id cache <span class="pill p3">P3</span></h3>
+    <div class="kv">
+      <dt>Evidence</dt><dd><code>mindlink-ui.js:179</code> linear scan over all notes per <code>[[link]]</code>; <code>indexer.js</code> <code>setTags</code> does <code>SELECT id</code> per tag inside the transaction</dd>
+      <dt>Problem</dt><dd>O(N) link resolution at render time (scales with notes × link-density); redundant tag-id lookups during reconcile.</dd>
+      <dt>Impact</dt><dd class="num">O(N)→O(1) per link; fewer queries</dd>
+      <dt>Effort</dt><dd>S · <dt>Risk</dt><dd>Low</dd>
+    </div>
+    <p style="margin-bottom:0;font-size:13.5px">O11: build a <code>Map</code> (exact path + basename) once per graph payload and reuse in <code>mdToHtml</code> / server-side edge resolution. O12: keep a <code>name→id</code> cache in <code>setTags</code> so the per-tag <code>SELECT id</code> becomes a map lookup. Small wins; include them when you're already in those files for O1/O7.</p>
+  </div>
+
+  <h2>5 · Current vs recommended — at a glance</h2>
+  <table>
+    <thead><tr><th>Operation</th><th>Now (N = notes)</th><th>After P0+P1</th><th>Gain</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">open/sync graph (idle)</td><td>walk + parse N + rebuild links + linkmap N</td><td class="mono">cheap fingerprint check → no-op</td><td class="num">~∞×</td></tr>
+      <tr><td class="mono">open/sync graph (1 edit)</td><td>same full cost</td><td class="mono">parse 1 + rebuild its edges</td><td class="num">O(N)→O(1)</td></tr>
+      <tr><td class="mono">search</td><td>read N files + indexOf scan + sync</td><td class="mono">FTS5 MATCH (ranked)</td><td class="num">O(N·size)→O(hits)</td></tr>
+      <tr><td class="mono">add note (embeddings)</td><td>read N files</td><td class="mono">read changed only</td><td class="num">O(N)→O(Δ)</td></tr>
+      <tr><td class="mono">linkmap on sync</td><td>inlineLinkBody O(lines·terms) × N</td><td class="mono">combined-regex O(lines) × N</td><td class="num">quadratic→linear</td></tr>
+      <tr><td class="mono">3D layout (large N)</td><td>O(N²)·iters</td><td class="mono">Barnes-Hut O(N·logN) + persisted</td><td class="num">N²→N·logN</td></tr>
+    </tbody>
+  </table>
+
+  <h2>6 · Recommended sequencing — optimize, <em>then</em> features</h2>
+  <div class="callout">
+    The existing research docs (broad-vault-tools, interface-features, graphify-architecture) are feature-rich
+    and tempting. <strong>This report deliberately gates them.</strong> Every one of those features (local
+    graph, unlinked-mentions, transclusion, first-class queries, hub ranking) sits <em>on top of</em> the read
+    path that O1–O3 make fast. Landing them on the current per-read full reconcile would multiply the cost
+    instead of the value.
+  </div>
+  <table>
+    <thead><tr><th>Phase</th><th>Land</th><th>Gate</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">0 · Stop the bleed</td><td>O3 (server no-op sync) → O1 (incremental reconcile) → O2 (edge rebuild)</td><td>Graph + search must stay byte-correct vs today; add a reconcile differential test.</td></tr>
+      <tr><td class="mono">1 · Make reads cheap</td><td>O7 (cache listNotes) → O4 (embeddings fingerprint) → O5 (inlineLinkBody regex) → O6 (FTS5)</td><td>Search ranking ≥ current; embeddings unchanged.</td></tr>
+      <tr><td class="mono">2 · Scale the client</td><td>O9 (layout) → O10 (SSE) → O8 (proposeLinks cache)</td><td>Layout parity test passes; idle vault = 0 server work.</td></tr>
+      <tr><td class="mono">3 · Polish</td><td>O11 (wikilink map) → O12 (tag-id cache)</td><td>Optional; fold into the above edits.</td></tr>
+      <tr><td class="mono">✓ then</td><td>Feature work from the research docs (local graph, unlinked mentions, transclusion, queries, hub ranking)</td><td>Now safe — built on a fast foundation.</td></tr>
+    </tbody>
+  </table>
+
+  <p style="margin-top:18px;font-size:13.5px"><strong>Bottom line:</strong> the architecture is sound — the facade, the sub-controllers, the "files win" invariant, and the EventEmitter seam are all in the right place. The only thing wrong is <em>how often the expensive paths run and how little they skip</em>. O1–O3 stop the bleed with low risk; O4–O7 make steady-state reads essentially free; O8–O10 let the vault grow to home-directory scale without the UI fighting the engine. None of it adds a feature — it just makes the current system fast enough to deserve them.</p>
+
+  <div class="foot">
+    Generated from a source read of <span class="mono">lfe-mindlink</span> (engine/src/core, server.js, interface/*)
+    plus online research of Smart Connections, reflect-open, Sigma.js/graphology, d3-force, and SQLite FTS5.
+    All file:line citations are against the working tree at /home/iblfe/lfe-mindlink on 2026-07-19.
+  </div>
+
+</div>
+</body>
+</html>
