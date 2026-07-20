@@ -11,17 +11,14 @@
 // operations, so the seam is consistent — Engine delegates to whichever
 // controller owns the field (issue #15). The AI-consent gate, by contrast,
 // exists in exactly one place (editNote below).
-import fs from "node:fs";
-import path from "node:path";
 import {
-  extractWikilinks,
-  resolveWikilink,
   readFileRaw,
   writeNoteFile,
-  splitFrontmatter,
-  setFrontmatterField,
   normalizeTags,
-} from "./vault.js";
+} from "./vault/noteIO.js";
+import { splitFrontmatter, setFrontmatterField } from "./vault/frontmatter.js";
+import { extractWikilinks, resolveWikilink } from "./vault/wikilink.js";
+import { mutateExisting } from "./noteMutation.js";
 import {
   inlineLinkBody,
   buildLinkTerms,
@@ -53,30 +50,29 @@ export class NoteEdit {
    * This is the ONLY place the AI-consent gate lives (issue #15).
    */
   async editNote(relPath, instruction, { allowPrivate = false } = {}) {
+    // Reconcile-on-read so the linker sees current reality; the envelope
+    // owns the post-write re-index.
     this.ctx.sync();
-    const abs = path.join(this.vaultPath, relPath);
-    if (!fs.existsSync(abs)) throw new Error(`No such note in vault: ${relPath}`);
-
-    const cfg = this.ctx.groupsConfig();
-    const group = this.ctx.engine.noteGroup(relPath, cfg);
-    if (isAiRestricted(cfg, group) && !allowPrivate) {
-      const err = new Error(`"${relPath}" is in the ${group} group — sending it to the AI needs your approval`);
-      err.code = "AI_CONSENT_REQUIRED";
-      err.group = group;
-      throw err;
-    }
-
-    const before = readFileRaw(this.vaultPath, relPath);
-    const ai = await this.ctx.adapter();
-    const { content: raw } = await ai.generate(editNotePrompt({ path: relPath, content: before, instruction }));
-    const after = stripFences(raw);
-    if (!after.trim()) throw new Error("Adapter returned empty content; edit aborted, file untouched");
-    if (after.trim() === before.trim()) return { path: relPath, before, after: before, changed: false };
-
-    writeNoteFile(this.vaultPath, relPath, after);
-    this.ctx.sync(); // re-index the changed title/tags/links immediately
-    await this.ctx.ensureEmbeddings(); // keep this note's semantic vector current
-    return { path: relPath, before, after, changed: true };
+    const result = await mutateExisting(this.ctx, relPath, async () => {
+      const before = readFileRaw(this.vaultPath, relPath);
+      const cfg = this.ctx.groupsConfig();
+      const group = this.ctx.noteGroup(relPath, cfg);
+      if (isAiRestricted(cfg, group) && !allowPrivate) {
+        const err = new Error(`"${relPath}" is in the ${group} group — sending it to the AI needs your approval`);
+        err.code = "AI_CONSENT_REQUIRED";
+        err.group = group;
+        throw err;
+      }
+      const ai = await this.ctx.adapter();
+      const { content: raw } = await ai.generate(editNotePrompt({ path: relPath, content: before, instruction }));
+      const after = stripFences(raw);
+      if (!after.trim()) throw new Error("Adapter returned empty content; edit aborted, file untouched");
+      if (after.trim() === before.trim()) return { path: relPath, before, after: before, changed: false };
+      writeNoteFile(this.vaultPath, relPath, after);
+      return { path: relPath, before, after, changed: true };
+    });
+    if (result && result.changed) await this.ctx.ensureEmbeddings(); // keep this note's semantic vector current
+    return result;
   }
 
   /**
@@ -85,15 +81,13 @@ export class NoteEdit {
    * become a backdoor for creating new files without approval.
    */
   saveNote(relPath, content) {
-    const abs = path.join(this.vaultPath, relPath);
-    if (!abs.startsWith(this.vaultPath)) throw new Error(`Path escapes the vault: ${relPath}`);
-    if (!fs.existsSync(abs)) throw new Error(`No such note in vault: ${relPath} (new files must go through the approval queue)`);
     if (!content || !content.trim()) throw new Error("Refusing to save empty content; delete the file manually if that's intended");
     const before = readFileRaw(this.vaultPath, relPath);
     if (content.trim() === before.trim()) return { path: relPath, changed: false };
-    writeNoteFile(this.vaultPath, relPath, content);
-    this.ctx.sync();
-    return { path: relPath, changed: true };
+    return mutateExisting(this.ctx, relPath, () => {
+      writeNoteFile(this.vaultPath, relPath, content);
+      return { path: relPath, changed: true };
+    });
   }
 
   /**
@@ -104,55 +98,51 @@ export class NoteEdit {
    * autolinkNote).
    */
   setTags(relPath, tags) {
-    const abs = path.join(this.vaultPath, relPath);
-    if (!abs.startsWith(this.vaultPath)) throw new Error(`Path escapes the vault: ${relPath}`);
-    if (!fs.existsSync(abs)) throw new Error(`No such note in vault: ${relPath}`);
-
     const clean = normalizeTags(tags);
     // Bracketed inline YAML list — `tags: ["x", "y"]` — so the value parses
     // back as an array (the original setTags behaviour). An unbracketed
     // `tags: "x", "y"` would parse as a single string and break parseNote.
     const tagsValue = `[${clean.map((t) => JSON.stringify(t)).join(", ")}]`;
-    const { changed } = setFrontmatterField(this.vaultPath, relPath, "tags", tagsValue);
-    if (changed) this.ctx.sync(); // pick the new tags up into the index
-    return { path: relPath, tags: clean, changed };
+    return mutateExisting(this.ctx, relPath, () => {
+      const { changed } = setFrontmatterField(this.vaultPath, relPath, "tags", tagsValue);
+      return { path: relPath, tags: clean, changed };
+    });
   }
-
   /**
    * Wikipedia-style inline linking for an EXISTING note: first mention of
    * any known note's title/name in the body becomes an inline [[link|term]].
    * An edit to an existing file, so it applies immediately (plan §4.3).
    */
   autolinkNote(relPath) {
+    // Reconcile-on-read so the linker sees current reality; the envelope
+    // now also enforces the path-escape guard (previously missing here).
     this.ctx.sync();
-    const abs = path.join(this.vaultPath, relPath);
-    if (!fs.existsSync(abs)) throw new Error(`No such note in vault: ${relPath}`);
+    return mutateExisting(this.ctx, relPath, () => {
+      const raw = readFileRaw(this.vaultPath, relPath);
+      // Preserve the original frontmatter block verbatim — re-serializing via
+      // gray-matter mangles things like unquoted dates.
+      const { frontmatter, body } = splitFrontmatter(raw);
 
-    const raw = readFileRaw(this.vaultPath, relPath);
-    // Preserve the original frontmatter block verbatim — re-serializing via
-    // gray-matter mangles things like unquoted dates.
-    const { frontmatter, body } = splitFrontmatter(raw);
+      const notes = this.ctx.indexer.listNotes();
+      const allPaths = notes.map((n) => n.path);
+      // Wikipedia rule: a target the body already links to isn't linked again.
+      const skipTargets = new Set(
+        extractWikilinks(body).map((t) => resolveWikilink(t, allPaths)).filter(Boolean)
+      );
+      // Link-group rules: only offer targets this note's group may link to.
+      const cfg = this.ctx.groupsConfig();
+      const sourceGroup = this.ctx.noteGroup(relPath, cfg);
+      const terms = filterLinkableTerms(
+        buildLinkTerms(notes, { excludePaths: [MASTER_INDEX] }),
+        sourceGroup,
+        buildPathGroupMap(notes),
+        cfg
+      );
+      const { body: linkedBody, linked } = inlineLinkBody(body, terms, { selfPath: relPath, skipTargets });
 
-    const notes = this.ctx.indexer.listNotes();
-    const allPaths = notes.map((n) => n.path);
-    // Wikipedia rule: a target the body already links to isn't linked again.
-    const skipTargets = new Set(
-      extractWikilinks(body).map((t) => resolveWikilink(t, allPaths)).filter(Boolean)
-    );
-    // Link-group rules: only offer targets this note's group may link to.
-    const cfg = this.ctx.groupsConfig();
-    const sourceGroup = this.ctx.engine.noteGroup(relPath, cfg);
-    const terms = filterLinkableTerms(
-      buildLinkTerms(notes, { excludePaths: [MASTER_INDEX] }),
-      sourceGroup,
-      buildPathGroupMap(notes),
-      cfg
-    );
-    const { body: linkedBody, linked } = inlineLinkBody(body, terms, { selfPath: relPath, skipTargets });
-
-    if (!linked.length) return { path: relPath, linked: [], changed: false };
-    writeNoteFile(this.vaultPath, relPath, frontmatter + linkedBody);
-    this.ctx.sync(); // pick the new inline links up as graph edges
-    return { path: relPath, linked, changed: true };
+      if (!linked.length) return { path: relPath, linked: [], changed: false };
+      writeNoteFile(this.vaultPath, relPath, frontmatter + linkedBody);
+      return { path: relPath, linked, changed: true };
+    });
   }
 }

@@ -9,7 +9,9 @@ import path from "node:path";
 import matter from "gray-matter";
 import { now, today } from "./util.js";
 import { MASTER_INDEX } from "./indexer.js";
-import { renderIndexLink, readFileRaw, writeNoteFile, listAllFolders, listFolderEntries, isWikilinkable } from "./vault.js";
+import { renderIndexLink, readFileRaw, writeNoteFile } from "./vault/noteIO.js";
+import { listAllFolders, listFolderEntries } from "./vault/walk.js";
+import { isWikilinkable } from "./vault/wikilink.js";
 
 // Frontmatter marker on generated per-folder indexes. Only files carrying it
 // are ever rewritten by regeneration — a hand-written index.md is never touched.

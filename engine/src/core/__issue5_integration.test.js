@@ -11,7 +11,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Engine } from "./engine.js";
-import { renderIndexLink, pathToWikilink } from "./vault.js";
+import { renderIndexLink } from "./vault/noteIO.js";
+import { pathToWikilink } from "./vault/wikilink.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "mindlink-issue5-"));
 const w = (rel, body = "") => {

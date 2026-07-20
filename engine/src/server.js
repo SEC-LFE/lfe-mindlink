@@ -70,6 +70,31 @@ export function startServer(vaultPath, { port = 7440, host = "127.0.0.1" } = {})
           home: os.homedir(), // default "device root" suggestion for the UI
         });
       }
+      if (route === "GET /api/events") {
+        // Issue #18 / #27: push instead of poll. The interface opens an
+        // EventSource here; we forward the engine's in-process
+        // `note-changed` / `approvals` EventEmitter (the seam Q1 /
+        // ADR 001 already emitted) so an idle vault triggers zero reconcile
+        // work — the client only refreshes on a real event.
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+        });
+        res.write("retry: 3000\n\n");
+        const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        const onNote = (p) => send("note-changed", p);
+        const onApprovals = (p) => send("approvals", p ?? {});
+        engine.on("note-changed", onNote);
+        engine.on("approvals", onApprovals);
+        const heartbeat = setInterval(() => res.write(": ping\n\n"), 15000);
+        req.on("close", () => {
+          clearInterval(heartbeat);
+          engine.off("note-changed", onNote);
+          engine.off("approvals", onApprovals);
+        });
+        return; // keep the response open
+      }
       if (route === "GET /api/settings") {
         return json(res, 200, { ...engine.getSettings(), vault: engine.vaultPath });
       }
@@ -278,10 +303,11 @@ export function startServer(vaultPath, { port = 7440, host = "127.0.0.1" } = {})
           return res.end(fs.readFileSync(abs));
         }
       }
-
       return json(res, 404, { error: `No route: ${route}` });
     } catch (err) {
-      return json(res, 500, { error: err.message });
+      // Defensive: an SSE response has already sent its 200 headers and
+      // cannot receive an error frame — just drop the error in that case.
+      if (!res.headersSent) return json(res, 500, { error: err.message });
     }
   });
 

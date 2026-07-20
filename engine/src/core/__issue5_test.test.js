@@ -2,7 +2,8 @@
 // bullet formatting previously duplicated in #folderIndexMarkdown and
 // #addToMasterIndex. Run:  node src/core/__issue5_test.test.js
 import assert from "node:assert/strict";
-import { renderIndexLink, isWikilinkable, pathToWikilink } from "./vault.js";
+import { renderIndexLink } from "./vault/noteIO.js";
+import { isWikilinkable, pathToWikilink } from "./vault/wikilink.js";
 
 // --- Reference re-implementations of the ORIGINAL inline logic ---------------
 // (what the two engine methods produced before the refactor.)

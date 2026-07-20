@@ -19,13 +19,11 @@ import { now } from "./util.js";
 import { MASTER_INDEX } from "./indexer.js";
 import {
   renderIndexLink,
-  pathToWikilink,
   appendBacklink,
-  extractWikilinks,
-  resolveWikilink,
   normalizeTags,
   writeNoteFile,
-} from "./vault.js";
+} from "./vault/noteIO.js";
+import { pathToWikilink, extractWikilinks, resolveWikilink } from "./vault/wikilink.js";
 import { canLink, DEFAULT_GROUP, resolveGroup } from "./groups.js";
 import { filterLinkableTerms, buildLinkTerms, linkGroupAllows, buildPathGroupMap, inlineLinkBody } from "./linker.js";
 
@@ -132,6 +130,9 @@ export class ApprovalQueue {
       }
       this.db.prepare("UPDATE approval_queue SET status = 'approved' WHERE id = ?").run(id);
     })();
+    // Issue #18 / #25: approve writes the note row + edges directly (bypassing
+    // sync()), so drop the cached read-model; the next listNotes() recomputes.
+    this.ctx.indexer.invalidate();
 
     // Folder indexes are navigation scaffolding, not content notes — hundreds
     // of them would drown the hand-curated master index.

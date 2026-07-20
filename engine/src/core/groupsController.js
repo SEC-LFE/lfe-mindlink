@@ -6,8 +6,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { GROUPS_FILE, parseGroups, resolveGroup, canLink, serializeGroups, groupsTemplate, buildGroupsMarkdown } from "./groups.js";
-import { listMarkdownFiles, parseNote, setFrontmatterField, appendBacklink } from "./vault.js";
+import { parseNote } from "./vault/noteIO.js";
+import { listMarkdownFiles } from "./vault/walk.js";
+import { setFrontmatterField } from "./vault/frontmatter.js";
+import { appendBacklink } from "./vault/noteIO.js";
 import { LINKMAP_FILE } from "./indexer.js";
+import { absInsideVault, mutateExisting } from "./noteMutation.js";
 export class Groups {
   constructor(ctx) {
     this.ctx = ctx;
@@ -111,18 +115,14 @@ export class Groups {
    * to its folder default from groups.md (else public).
    */
   setGroup(relPath, group) {
-    const abs = path.join(this.vaultPath, relPath);
-    if (!abs.startsWith(this.vaultPath)) throw new Error(`Path escapes the vault: ${relPath}`);
-    if (!fs.existsSync(abs)) throw new Error(`No such note in vault: ${relPath}`);
-
-    const clean = typeof group === "string" ? group.trim().toLowerCase() : "";
-    if (clean && !/^[a-z0-9][\w-]*$/.test(clean)) {
-      throw new Error(`Invalid group name: ${group} (letters/digits/dashes/underscores, starting with a letter or digit)`);
-    }
-
-    const { changed } = setFrontmatterField(this.vaultPath, relPath, "group", clean);
-    if (changed) this.ctx.sync(); // re-resolve the note's group + re-check the graph
-    return { path: relPath, group: this.noteGroup(relPath), fmGroup: clean || null, changed };
+    return mutateExisting(this.ctx, relPath, () => {
+      const clean = typeof group === "string" ? group.trim().toLowerCase() : "";
+      if (clean && !/^[a-z0-9][\w-]*$/.test(clean)) {
+        throw new Error(`Invalid group name: ${group} (letters/digits/dashes/underscores, starting with a letter or digit)`);
+      }
+      const { changed } = setFrontmatterField(this.vaultPath, relPath, "group", clean);
+      return { path: relPath, group: this.noteGroup(relPath), fmGroup: clean || null, changed };
+    });
   }
 
   /**
@@ -171,11 +171,11 @@ export class Groups {
    * which case only the allowed direction is written.
    */
   linkNotes(sourceRel, targetRel) {
+    if (!absInsideVault(this.vaultPath, sourceRel)) throw new Error(`Path escapes the vault: ${sourceRel}`);
+    if (!absInsideVault(this.vaultPath, targetRel)) throw new Error(`Path escapes the vault: ${targetRel}`);
     for (const p of [sourceRel, targetRel]) {
       if (!fs.existsSync(path.join(this.vaultPath, p))) throw new Error(`No such note in vault: ${p}`);
     }
-    if (sourceRel === targetRel) throw new Error("Can't link a note to itself");
-
     const cfg = this.groupsConfig();
     const sourceGroup = this.noteGroup(sourceRel, cfg);
     const targetGroup = this.noteGroup(targetRel, cfg);

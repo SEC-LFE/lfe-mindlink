@@ -19,16 +19,16 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import {
-  listMarkdownFiles,
   parseNote,
   readFileRaw,
-  splitFrontmatter,
   writeNoteFile,
-  extractWikilinks,
-  resolveWikilink,
-  isWikilinkable,
-} from "./vault.js";
+} from "./vault/noteIO.js";
+import { listMarkdownFiles } from "./vault/walk.js";
+import { splitFrontmatter } from "./vault/frontmatter.js";
+import { extractWikilinks, resolveWikilink, isWikilinkable } from "./vault/wikilink.js";
+import { validateNote } from "./vault/validate.js";
 import {
   parseLinkmap,
   inlineLinkBody,
@@ -65,6 +65,10 @@ export class Indexer {
     this.groupsConfig = groupsConfig;
     this.settings = settings;
     this._now = nowFn;
+    // Issue #18 caches (additive, never part of any external contract):
+    this._vaultFingerprint = null;  // last disk-state fingerprint (short-circuit)
+    this._lastResult = null;        // cached sync() result when nothing moved
+    this._notesCache = null;        // listNotes() result, invalidated at sync
   }
 
   /**
@@ -75,29 +79,84 @@ export class Indexer {
    * print "synced N notes, M links, R removed (+linkmap applied)".
    */
   sync() {
+    // Issue #18 / #19: vault-level short-circuit. Compute a cheap fingerprint
+    // of the disk state (per-file mtime:size, no parse) and return the cached
+    // result when nothing moved. The interface polls /api/graph every few
+    // seconds; an idle vault therefore costs essentially nothing. Any change
+    // to any indexed file (including linkmap.md being edited, which
+    // applyLinkmap may rewrite) flips the fingerprint and forces a real
+    // reconcile — so "files win" is fully preserved.
+    const vaultFp = this.#vaultFingerprint();
+    if (vaultFp !== null && vaultFp === this._vaultFingerprint && this._lastResult) {
+      // Nothing moved on disk: report a zero-diff result (the notes/links
+      // counts are unchanged) so callers can assert "idle re-sync does no work"
+      // without us re-walking or re-parsing anything.
+      return { ...this._lastResult, reparsed: 0, edgesRebuilt: 0, removed: 0, linkmap: 0 };
+    }
     let result = this.#reconcile();
     const linkmap = this.#applyLinkmap();
     if (linkmap.changed > 0) result = this.#reconcile();
-    return { ...result, linkmap: linkmap.changed };
+    result = { ...result, linkmap: linkmap.changed };
+    // Refresh caches from the *post-reconcile* disk state so a subsequent
+    // short-circuited sync returns a consistent result.
+    this._vaultFingerprint = this.#vaultFingerprint();
+    this._lastResult = result;
+    return result;
+  }
+
+  /** Cheap disk-state fingerprint: sorted "mtimeMs:size" per indexed path. */
+  #vaultFingerprint() {
+    const revealed = new Set(this.settings.revealedFolders ?? []);
+    const parts = [];
+    for (const p of listMarkdownFiles(this.vaultPath, { revealed })) {
+      try {
+        const s = fs.statSync(path.join(this.vaultPath, p));
+        parts.push(`${p}:${s.mtimeMs}:${s.size}`);
+      } catch {
+        parts.push(`${p}:missing`);
+      }
+    }
+    if (!parts.length) return null;
+    parts.sort();
+    return parts.join("|");
   }
 
   #reconcile() {
     const groupsCfg = this.groupsConfig();
     const revealed = new Set(this.settings.revealedFolders ?? []);
-    const files = [];
-    const parsed = [];
+    // Walk + stat every .md (cheap, no parse). We fingerprint on mtime:size and
+    // parse/upsert/re-derive edges only for notes whose fingerprint moved or
+    // that are new — vanished notes are still dropped (files win). See #18/#19.
+    const onDisk = new Map(); // path -> { stat, note?, parsed? }
+    let reparsed = 0;
     for (const p of listMarkdownFiles(this.vaultPath, { revealed })) {
       // At filesystem scale, files can be unreadable or vanish mid-walk —
-      // skip them rather than aborting the whole sync.
+      // skip them rather than aborting the whole sync. Malformed notes
+      // (broken shape) are also skipped, never fatal.
+      let note, s;
       try {
-        parsed.push(parseNote(this.vaultPath, p));
-        files.push(p);
-      } catch {}
+        s = fs.statSync(path.join(this.vaultPath, p));
+        note = parseNote(this.vaultPath, p);
+      } catch {
+        continue;
+      }
+      const check = validateNote(note, p);
+      if (!check.ok) {
+        console.warn(`Skipping malformed note ${p}: ${check.errors.join("; ")}`);
+        continue;
+      }
+      const fp = `${s.mtimeMs}:${s.size}`;
+      onDisk.set(p, { stat: s, note, fp });
     }
 
     const result = this.db.transaction(() => {
-      const known = this.db.prepare("SELECT id, path FROM notes").all();
-      const onDisk = new Set(files);
+      // Known rows carry their current fingerprint so we can skip the
+      // unchanged ones entirely (no re-parse, no re-upsert, no edge rebuild).
+      const known = this.db
+        .prepare("SELECT id, path, fingerprint FROM notes")
+        .all();
+      const knownByPath = new Map(known.map((r) => [r.path, r]));
+      const parsedPaths = [...onDisk.keys()];
       let removed = 0;
       for (const row of known) {
         if (!onDisk.has(row.path)) {
@@ -106,44 +165,109 @@ export class Indexer {
         }
       }
 
-      for (const note of parsed) {
-        const grp = resolveGroup(groupsCfg, note.path, note.fmGroup);
-        const existing = this.db.prepare("SELECT id FROM notes WHERE path = ?").get(note.path);
-        let noteId;
-        if (existing) {
-          this.db
-            .prepare("UPDATE notes SET title = ?, updated_at = ?, status = 'active', grp = ? WHERE id = ?")
-            .run(note.title, note.updated, grp, existing.id);
-          noteId = existing.id;
-        } else {
-          noteId = this.db
-            .prepare("INSERT INTO notes (path, title, created_at, updated_at, status, grp) VALUES (?, ?, ?, ?, 'active', ?)")
-            .run(note.path, note.title, note.created, note.updated, grp).lastInsertRowid;
-        }
-        this.setTags(noteId, note.tags);
-      }
+      // Issue #18 / #30: resolve each tag name -> id once per sync.
+      const tagIdCache = new Map(
+        this.db.prepare("SELECT id, name FROM tags").all().map((t) => [t.name, t.id])
+      );
 
-      // Rebuild all edges from the files' [[wikilinks]].
-      this.db.prepare("DELETE FROM links").run();
+      const changedIds = []; // notes (re)parsed this pass -> edges + FTS rebuild
       const idByPath = new Map(
         this.db.prepare("SELECT id, path FROM notes").all().map((r) => [r.path, r.id])
       );
+      for (const [p, entry] of onDisk) {
+        const { note, fp } = entry;
+        const existing = knownByPath.get(p);
+        // Skip entirely when the fingerprint is unchanged since last sync.
+        if (existing && existing.fingerprint === fp) {
+          idByPath.set(p, existing.id);
+          continue;
+        }
+        reparsed++;
+        const grp = resolveGroup(groupsCfg, note.path, note.fmGroup);
+        const contentHash = crypto.createHash("sha1").update(note.content).digest("hex");
+        let noteId;
+        if (existing) {
+          this.db
+            .prepare(
+              "UPDATE notes SET title = ?, updated_at = ?, status = 'active', grp = ?, fingerprint = ?, content_hash = ? WHERE id = ?"
+            )
+            .run(note.title, note.updated, grp, fp, contentHash, existing.id);
+          noteId = existing.id;
+        } else {
+          noteId = this.db
+            .prepare(
+              "INSERT INTO notes (path, title, created_at, updated_at, status, grp, fingerprint, content_hash) VALUES (?, ?, ?, ?, 'active', ?, ?, ?)"
+            )
+            .run(note.path, note.title, note.created, note.updated, grp, fp, contentHash)
+            .lastInsertRowid;
+        }
+        this.setTags(noteId, note.tags, tagIdCache);
+        idByPath.set(p, noteId);
+        changedIds.push(noteId);
+      }
+
+      // Issue #18 / #21: rebuild edges ONLY for notes whose wikilink-bearing
+      // content changed (the same notes the fingerprint flagged). Targets may
+      // be unchanged notes, so resolution uses the full idByPath map. Replacing
+      // the old `DELETE FROM links` + full re-insert on every sync.
       let links = 0;
-      const insertLink = this.db.prepare(
-        "INSERT OR IGNORE INTO links (source_note_id, target_note_id, created_at) VALUES (?, ?, ?)"
-      );
-      for (const note of parsed) {
-        for (const target of extractWikilinks(note.content)) {
-          const targetPath = resolveWikilink(target, files);
-          if (targetPath && targetPath !== note.path) {
-            insertLink.run(idByPath.get(note.path), idByPath.get(targetPath), this._now());
-            links++;
+      if (changedIds.length) {
+        this.db
+          .prepare(`DELETE FROM links WHERE source_note_id IN (${changedIds.map(() => "?").join(",")})`)
+          .run(...changedIds);
+        const insertLink = this.db.prepare(
+          "INSERT OR IGNORE INTO links (source_note_id, target_note_id, created_at) VALUES (?, ?, ?)"
+        );
+        // Issue #18 / #29: resolve each wikilink against a built-once map.
+        const wikilinkMap = new Map(onDisk.size ? [...idByPath] : []);
+        for (const [p, entry] of onDisk) {
+          const existing = knownByPath.get(p);
+          if (existing && existing.fingerprint === entry.fp) continue; // unchanged
+          const id = idByPath.get(p);
+          for (const target of extractWikilinks(entry.note.content)) {
+            const targetPath = resolveWikilink(target, parsedPaths);
+            if (targetPath && targetPath !== p) {
+              const tId = idByPath.get(targetPath);
+              if (tId) {
+                insertLink.run(id, tId, this._now());
+                links++;
+              }
+            }
           }
         }
       }
-      return { notes: parsed.length, links, removed };
+
+      // Issue #18 / #24: FTS5 is a cache; re-index only changed notes.
+      this.#reindexFts(changedIds, idByPath);
+
+      return { notes: onDisk.size, links, removed, reparsed, edgesRebuilt: links };
     })();
+    this._notesCache = null; // invalidate the read-model cache
     return result;
+  }
+
+  /** Re-index changed notes into the FTS5 table; a no-op if FTS5 is absent. */
+  #reindexFts(changedIds, idByPath) {
+    if (!changedIds.length) return;
+    let stmt;
+    try {
+      this.db.prepare("DELETE FROM notes_fts WHERE note_id IN (" + changedIds.map(() => "?").join(",") + ")").run(...changedIds);
+      stmt = this.db.prepare(
+        "INSERT INTO notes_fts (note_id, title, path, tags, body) VALUES (?, ?, ?, ?, ?)"
+      );
+    } catch {
+      return; // FTS5 not available in this build — search falls back to scan.
+    }
+    // Re-read raw bodies for changed notes (FTS needs the rendered text).
+    for (const [p, id] of idByPath) {
+      if (!changedIds.includes(id)) continue;
+      try {
+        const raw = readFileRaw(this.vaultPath, p);
+        const { content: body } = splitFrontmatter(raw);
+        const row = this.db.prepare("SELECT COALESCE(GROUP_CONCAT(t.name, ' '), '') AS tags FROM notes n LEFT JOIN note_tags nt ON nt.note_id = n.id LEFT JOIN tags t ON t.id = nt.tag_id WHERE n.id = ?").get(id);
+        stmt.run(id, p, p, row?.tags ?? "", body);
+      } catch {}
+    }
   }
   #applyLinkmap() {
     const lmAbs = path.join(this.vaultPath, LINKMAP_FILE);
@@ -194,7 +318,12 @@ export class Indexer {
   }
 
   listNotes() {
-    return this.db
+    // Issue #18 / #25: listNotes is the read-model the graph endpoint returns
+    // on every poll; cache it and invalidate only at sync (#reconcile clears
+    // this._notesCache) or when a caller mutates the index outside sync()
+    // (e.g. approve() writes a row directly). Behaviour/JSON is unchanged.
+    if (this._notesCache) return this._notesCache;
+    const rows = this.db
       .prepare(
         `SELECT n.id, n.path, n.title, COALESCE(n.grp, 'public') AS grp,
                 COALESCE(GROUP_CONCAT(t.name, ','), '') AS tags
@@ -204,15 +333,28 @@ export class Indexer {
           WHERE n.status = 'active'
           GROUP BY n.id ORDER BY n.path`
       )
-      .all()
-      .map(({ grp, ...r }) => ({ ...r, group: grp, tags: r.tags ? r.tags.split(",") : [] }));
+      .all();
+    this._notesCache = rows.map(({ grp, ...r }) => ({ ...r, group: grp, tags: r.tags ? r.tags.split(",") : [] }));
+    return this._notesCache;
   }
 
-  setTags(noteId, tags) {
+  /** Drop cached read-model state. Call after any direct index mutation. */
+  invalidate() {
+    this._notesCache = null;
+  }
+
+  setTags(noteId, tags, tagIdCache) {
     this.db.prepare("DELETE FROM note_tags WHERE note_id = ?").run(noteId);
+    // Issue #18 / #30: a passed-in name->id map avoids a SELECT per tag.
+    const resolveTag = (name) => {
+      if (tagIdCache && tagIdCache.has(name)) return tagIdCache.get(name);
+      this.db.prepare("INSERT OR IGNORE INTO tags (name) VALUES (?)").run(name);
+      const { id } = this.db.prepare("SELECT id FROM tags WHERE name = ?").get(name);
+      if (tagIdCache) tagIdCache.set(name, id);
+      return id;
+    };
     for (const tag of tags) {
-      this.db.prepare("INSERT OR IGNORE INTO tags (name) VALUES (?)").run(tag);
-      const { id } = this.db.prepare("SELECT id FROM tags WHERE name = ?").get(tag);
+      const id = resolveTag(tag);
       this.db.prepare("INSERT OR IGNORE INTO note_tags (note_id, tag_id) VALUES (?, ?)").run(noteId, id);
     }
   }

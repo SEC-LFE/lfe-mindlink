@@ -15,8 +15,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
-import { listMarkdownFiles } from "./vault.js";
+import { listMarkdownFiles } from "./vault/walk.js";
 import { GROUPS_FILE } from "./groups.js";
+import { absInsideVault } from "./noteMutation.js";
 
 // Frontmatter markers that identify a file the engine generated (and may
 // regenerate). Mirrors the set in folderIndexer.js / approvalQueue.js.
@@ -26,7 +27,7 @@ const LINKMAP_FILE = "linkmap.md";
 
 function absInside(vaultPath, relPath) {
   const abs = path.resolve(vaultPath, relPath);
-  if (abs !== vaultPath && !abs.startsWith(vaultPath + path.sep)) {
+  if (!absInsideVault(vaultPath, relPath)) {
     throw new Error(`Refusing to touch path outside the vault: ${relPath}`);
   }
   return abs;

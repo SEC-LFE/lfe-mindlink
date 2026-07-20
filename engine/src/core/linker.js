@@ -4,7 +4,7 @@
 // the original signals, rather than replacing them: shared tags and verbatim
 // title mentions are still strong, cheap, exact signals worth keeping.
 import { cosineSimilarity, unpackVector } from "./embeddings.js";
-import { isWikilinkable } from "./vault.js";
+import { isWikilinkable } from "./vault/wikilink.js";
 import { canLink, DEFAULT_GROUP } from "./groups.js";
 
 const STOPWORDS = new Set(
@@ -50,6 +50,16 @@ export function inlineLinkBody(body, terms, { selfPath, skipTargets } = {}) {
   const linked = [];
   let inCode = false;
 
+  // Issue #18 / #23: build ONE longest-first alternation regex and walk each
+  // line once, instead of scanning per-term. Behaviour is unchanged: the first
+  // mention of each target is linked, code/heading/`## Related` lines are
+  // skipped, and `[[]]`/`code` spans are protected from later (shorter) terms.
+  // `terms` is already sorted longest-first by the caller (applyLinkmap), so
+  // the alternation prefers longer matches.
+  const alternatives = terms.map((t) => escapeRegex(t.term));
+  const combined = alternatives.length ? new RegExp(`(?<![\\w-])(${alternatives.join("|")})(?![\\w-])`, "i") : null;
+  const PROTECTED = /(\[\[[^\]]*\]\]|`[^`]*`)/;
+
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i];
     if (line.trimStart().startsWith("```")) { inCode = !inCode; continue; }
@@ -57,28 +67,43 @@ export function inlineLinkBody(body, terms, { selfPath, skipTargets } = {}) {
     if (/^\s*#/.test(line)) continue;         // headings
     if (/^Related:/.test(line)) continue;      // backlink line
     if (/^\s*-\s*\[\[/.test(line)) continue;   // link-list items (## Related etc.)
+    if (!combined) continue;
 
-    for (const { term, path: target } of terms) {
-      if (usedTargets.has(target) || target === selfPath) continue;
-      // Re-split each time so freshly inserted [[links]] are protected from
-      // later (shorter) terms matching inside them.
-      const parts = line.split(/(\[\[[^\]]*\]\]|`[^`]*`)/);
-      const re = new RegExp(`(?<![\\w-])(${escapeRegex(term)})(?![\\w-])`, "i");
-      let replaced = false;
-      for (let p = 0; p < parts.length && !replaced; p += 2) { // even = plain text
-        const m = parts[p].match(re);
-        if (!m) continue;
-        parts[p] =
-          parts[p].slice(0, m.index) +
-          `[[${target.replace(/\.md$/, "")}|${m[1]}]]` +
-          parts[p].slice(m.index + m[1].length);
-        replaced = true;
+    // Repeatedly find the leftmost unlinked mention, wrap it, and re-scan. This
+    // preserves first-mention-per-target and protects freshly inserted links and
+    // code/`[[...]]` spans. Part-relative match indices are converted to
+    // absolute line offsets by tracking the cumulative position across the split.
+    for (;;) {
+      const parts = line.split(PROTECTED);
+      let best = null;
+      let offset = 0; // cumulative char offset of the current part in `line`
+      for (let p = 0; p < parts.length; p++) {
+        if (p % 2 === 0) { // even parts = plain text (odd = protected spans)
+          const m = parts[p].match(combined);
+          if (m) {
+            const abs = offset + m.index;
+            if (best === null || abs < best.index) best = { index: abs, term: m[1], full: m[0] };
+          }
+        }
+        offset += parts[p].length;
       }
-      if (replaced) {
-        line = parts.join("");
-        usedTargets.add(target);
-        linked.push({ term, path: target });
+      if (!best) break;
+      // Resolve which term matched (longest-first wins via alternation order).
+      const term = terms.find((t) => t.term.toLowerCase() === best.term.toLowerCase());
+      if (!term || usedTargets.has(term.path) || term.path === selfPath) {
+        // Can't link this target (already used or self) — blank the matched
+        // span so we don't loop forever, then continue scanning.
+        const before = line.slice(0, best.index);
+        const after = line.slice(best.index + best.full.length);
+        line = before + " " + after;
+        continue;
       }
+      line =
+        line.slice(0, best.index) +
+        `[[${term.path.replace(/\.md$/, "")}|${best.term}]]` +
+        line.slice(best.index + best.full.length);
+      usedTargets.add(term.path);
+      linked.push({ term: term.term, path: term.path });
     }
     lines[i] = line;
   }
@@ -156,7 +181,12 @@ export function buildLinkTerms(notes, { excludePaths = [] } = {}) {
  *   group may link to
  * @returns {{path: string, title: string, score: number, reasons: string[]}[]}
  */
-export function proposeLinks(db, draft, { excludePath, max = 5, minScore = 2, config, sourceGroup } = {}) {
+export function proposeLinks(db, draft, { excludePath, max = 5, minScore = 2, config, sourceGroup, cache } = {}) {
+  // Issue #18 / #28: `cache` (Map<noteId, {words, vector}>) memoizes each
+  // note's token set + unpacked embedding vector across proposeLinks calls, so
+  // drafting many notes doesn't re-tokenize / re-unpack the whole vault every
+  // time. A fresh Map per call (default) preserves the original behaviour.
+  const noteCache = cache ?? new Map();
   const notes = db
     .prepare(
       `SELECT n.id, n.path, n.title, n.embedding, COALESCE(n.grp, 'public') AS grp,
@@ -198,7 +228,13 @@ export function proposeLinks(db, draft, { excludePath, max = 5, minScore = 2, co
       reasons.push(`title "${note.title}" mentioned in draft`);
     }
 
-    const noteWords = tokenize(`${note.title} ${noteTags.join(" ")}`);
+    let noteWords;
+    if (noteCache.has(note.id)) {
+      noteWords = noteCache.get(note.id).words;
+    } else {
+      noteWords = tokenize(`${note.title} ${noteTags.join(" ")}`);
+      noteCache.set(note.id, { words: noteWords, vector: null });
+    }
     const overlap = [...noteWords].filter((w) => draftWords.has(w));
     if (overlap.length) {
       score += overlap.length;
@@ -206,7 +242,12 @@ export function proposeLinks(db, draft, { excludePath, max = 5, minScore = 2, co
     }
 
     if (draft.embedding && note.embedding) {
-      const similarity = cosineSimilarity(draft.embedding, unpackVector(note.embedding));
+      let vector = noteCache.get(note.id)?.vector;
+      if (!vector) {
+        vector = unpackVector(note.embedding);
+        noteCache.get(note.id).vector = vector;
+      }
+      const similarity = cosineSimilarity(draft.embedding, vector);
       if (similarity >= MIN_SIMILARITY) {
         score += Math.round(similarity * 10);
         reasons.push(`semantic similarity: ${(similarity * 100).toFixed(0)}%`);
@@ -218,27 +259,6 @@ export function proposeLinks(db, draft, { excludePath, max = 5, minScore = 2, co
 
   return scored.sort((a, b) => b.score - a.score).slice(0, max);
 }
-/**
- * Link-group rules are the same policy everywhere a note picks link targets:
- * a source note in group G may target a note in group T only if canLink(G, T)
- * holds. These helpers (filterLinkableTerms / linkGroupAllows / buildPathGroupMap)
- * are the one place that policy lives; callers build a path→group map once and
- * ask. Historically Engine.search and Indexer.#applyLinkmap re-implemented the
- * rule inline (Engine.search read the raw traits Set; #applyLinkmap referenced
- * an undefined `allowedTerms`) — both now route through these helpers (issue #14).
- * approve(), autolinkNote(), and proposeLinks() already use this seam.
- */
-
-/**
- * Map each note path to its group, so the link-group rule can be evaluated
- * against a target path without re-reading every note's frontmatter.
- * @param {{path: string, group?: string}[]} notes
- * @returns {Map<string, string>}
- */
-export function buildPathGroupMap(notes) {
-  return new Map(notes.map((n) => [n.path, n.group ?? DEFAULT_GROUP]));
-}
-
 /**
  * Predicate form of the link-group rule: may a note in `sourceGroup` carry a
  * link to the note at `targetPath`? A target with no known group defaults to
@@ -266,4 +286,10 @@ export function linkGroupAllows(config, sourceGroup, targetPath, pathGroups) {
 export function filterLinkableTerms(terms, sourceGroup, pathGroups, config) {
   return terms.filter((t) => linkGroupAllows(config, sourceGroup, t.path, pathGroups));
 }
+/**
 
+ * @returns {Map<string, string>}
+ */
+export function buildPathGroupMap(notes) {
+  return new Map(notes.map((n) => [n.path, n.group ?? DEFAULT_GROUP]));
+}

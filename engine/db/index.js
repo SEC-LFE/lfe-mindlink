@@ -36,6 +36,24 @@ function migrate(db) {
   if (!columns.has("content_hash")) db.exec("ALTER TABLE notes ADD COLUMN content_hash TEXT");
   // Link groups ("grp" — GROUP is an SQL keyword). Resolved at sync time.
   if (!columns.has("grp")) db.exec("ALTER TABLE notes ADD COLUMN grp TEXT NOT NULL DEFAULT 'public'");
+  // Issue #18 / #24: incremental reconcile + fingerprint-aware embeddings.
+  // fingerprint = "mtimeMs:size" of the .md file; embedded_hash = file hash
+  // last fed to the embedding model (so ensureEmbeddings skips unchanged notes
+  // without re-reading/re-hashing the whole vault). Additive cache columns —
+  // the notes/links/tags contracts are untouched.
+  if (!columns.has("fingerprint")) db.exec("ALTER TABLE notes ADD COLUMN fingerprint TEXT");
+  if (!columns.has("embedded_hash")) db.exec("ALTER TABLE notes ADD COLUMN embedded_hash TEXT");
+  // FTS5 full-text index (cache over notes' rendered text). Created guarded:
+  // some better-sqlite3 builds lack the porter tokenizer or FTS5 entirely; if
+  // so, search() falls back to a file scan and the vault still opens.
+  try {
+    db.exec(
+      `CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
+         note_id UNINDEXED, title, path, tags, body,
+         tokenize = 'unicode61'
+       )`
+    );
+  } catch {}
 }
 
 /**
