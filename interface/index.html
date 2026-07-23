@@ -920,6 +920,19 @@
     color: var(--text-faint);
   }
 
+  .outline{ margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-soft); }
+  .outline .ol-label{ font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; text-transform: uppercase; color: var(--text-faint); letter-spacing: 0.08em; margin-bottom: 6px; }
+  .outline .ol-item{ display: block; font-family: 'JetBrains Mono', monospace; font-size: 0.6875rem; color: var(--text-dim); padding: 2px 6px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .outline .ol-item:hover{ color: var(--accent); background: var(--panel2); }
+  .outline .ol-item.on{ color: var(--accent); background: rgba(122,162,255,.1); }
+  .outline .ol-depth-1{ padding-left: 6px; font-weight: 600; color: var(--ink); }
+  .outline .ol-depth-2{ padding-left: 16px; }
+  .outline .ol-depth-3{ padding-left: 26px; }
+  .outline .ol-depth-4{ padding-left: 36px; }
+  .outline .ol-depth-5{ padding-left: 46px; }
+  .outline .ol-depth-6{ padding-left: 56px; }
+  .outline .ol-none{ font-family: 'JetBrains Mono', monospace; font-size: 0.6875rem; color: var(--text-faint); }
+
   .unlinked{
     margin-top: 10px;
     padding-top: 10px;
@@ -3280,6 +3293,57 @@ function backlinksBlock(relPath) {
   return wrap;
 }
 
+/** Outline: heading tree of the rendered note body. */
+function outlineBlock() {
+  const wrap = document.createElement("div");
+  wrap.className = "outline";
+  const label = document.createElement("div");
+  label.className = "ol-label";
+  label.textContent = "Outline";
+  wrap.appendChild(label);
+
+  const md = $("readerBody")?.querySelector(".md");
+  const headings = md ? [...md.querySelectorAll("h1, h2, h3, h4, h5, h6, [class*=h1], [class*=h2], [class*=h3]")] : [];
+  if (!headings.length) {
+    const none = document.createElement("span");
+    none.className = "ol-none";
+    none.textContent = "No headings";
+    wrap.appendChild(none);
+    return wrap;
+  }
+
+  const map = new WeakMap();
+  for (const el of headings) {
+    const row = document.createElement("span");
+    row.className = "ol-item";
+    const level = (el.tagName?.charAt(1) ?? 1);
+    row.classList.add(`ol-depth-${Math.min(level, 6)}`);
+    row.textContent = el.textContent?.trim() || "(empty)";
+    row.title = el.textContent?.trim();
+    const go = () => { el.scrollIntoView({ block: "start", behavior: "smooth" }); };
+    act(row, go);
+    row.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+    map.set(row, el);
+    wrap.appendChild(row);
+  }
+
+  let active = null;
+  const observer = new IntersectionObserver((entries) => {
+    const visible = entries.filter((e) => e.isIntersecting);
+    if (!visible.length) return;
+    const top = visible.reduce((a, b) => (a.boundingClientRect.y < b.boundingClientRect.y ? a : b));
+    const el = top.target;
+    const candidate = [...map.entries()].find(([, v]) => v === el)?.[0];
+    if (!candidate || candidate === active) return;
+    active?.classList.remove("on");
+    candidate.classList.add("on");
+    active = candidate;
+  }, { root: $("readerScroll"), threshold: [0, 1] });
+  for (const el of headings) observer.observe(el);
+
+  return wrap;
+}
+
 /** Unlinked mentions: existing note bodies contain [[wikilinks]] whose
  *  target has no row in the links table yet. */
 function unlinkedBlock(relPath) {
@@ -4464,6 +4528,7 @@ function renderNote({ relPath, content, note, error }) {
   body.innerHTML = `<div class="md">${mdToHtml(content)}</div>`;
   body.querySelector(".md").prepend(noteTagsEditor(relPath, note?.tags ?? [], note?.group));
   body.appendChild(backlinksBlock(relPath));
+  body.appendChild(outlineBlock());
   body.appendChild(unlinkedBlock(relPath));
 }
 
