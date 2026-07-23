@@ -920,6 +920,48 @@
     color: var(--text-faint);
   }
 
+  .unlinked{
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-soft);
+  }
+  .unlinked .ul-label{
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.625rem;
+    text-transform: uppercase;
+    color: var(--text-faint);
+    letter-spacing: 0.08em;
+    margin-bottom: 6px;
+  }
+  .unlinked .ul-row{
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 4px 4px 0;
+    padding: 2px 8px;
+    border: 1px solid var(--border-soft);
+    border-radius: 999px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.6875rem;
+    color: var(--text);
+    background: var(--bg);
+  }
+  .unlinked .ul-btn{
+    border: none;
+    background: var(--accent);
+    color: var(--bg);
+    border-radius: 999px;
+    padding: 1px 7px;
+    font-size: 0.625rem;
+    cursor: pointer;
+  }
+  .unlinked .ul-btn[disabled]{ opacity: .6; cursor: not-allowed; }
+  .unlinked .ul-none{
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.6875rem;
+    color: var(--text-faint);
+  }
+
   /* raw editor + link picker inside reader */
   .reader textarea.raw{
     width: 100%;
@@ -3238,6 +3280,60 @@ function backlinksBlock(relPath) {
   return wrap;
 }
 
+/** Unlinked mentions: existing note bodies contain [[wikilinks]] whose
+ *  target has no row in the links table yet. */
+function unlinkedBlock(relPath) {
+  const wrap = document.createElement("div");
+  wrap.className = "unlinked";
+  const label = document.createElement("div");
+  label.className = "ul-label";
+  label.textContent = "Unlinked mentions";
+  wrap.appendChild(label);
+
+  const matches = (state.unlinked ?? []).filter((m) => m.source === relPath);
+  if (!matches.length) {
+    const none = document.createElement("span");
+    none.className = "ul-none";
+    none.textContent = "No unlinked mentions found — link a [[wikilink]] to see it here";
+    wrap.appendChild(none);
+    return wrap;
+  }
+
+  for (const m of matches) {
+    const row = document.createElement("span");
+    row.className = "ul-row";
+    const targetText = m.target.replace(/\.md$/, "");
+    const name = document.createElement("span");
+    name.textContent = targetText;
+    name.title = m.target;
+    const btn = document.createElement("button");
+    btn.className = "ul-btn";
+    btn.textContent = "Link";
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      btn.textContent = "Linking…";
+      try {
+        await api("/api/link", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source: relPath, target: m.target }),
+        });
+        await refresh();
+        openNote(relPath);
+      } catch (err) {
+        addMsg("assistant", "Link failed: " + err.message, true);
+        btn.disabled = false;
+        btn.textContent = "Link";
+      }
+    });
+    act(name, () => openNote(m.target));
+    row.appendChild(name);
+    row.appendChild(btn);
+    wrap.appendChild(row);
+  }
+  return wrap;
+}
+
 $("readerBody").addEventListener("click", (e) => {
   const wl = e.target.closest(".wl");
   if (wl) followWikilink(wl);
@@ -4368,6 +4464,7 @@ function renderNote({ relPath, content, note, error }) {
   body.innerHTML = `<div class="md">${mdToHtml(content)}</div>`;
   body.querySelector(".md").prepend(noteTagsEditor(relPath, note?.tags ?? [], note?.group));
   body.appendChild(backlinksBlock(relPath));
+  body.appendChild(unlinkedBlock(relPath));
 }
 
 // In the chat "edited" branch, re-open the reader if it's the note being shown.
