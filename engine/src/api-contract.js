@@ -75,6 +75,7 @@ export const API_ROUTES = {
   NOTE_GROUP:      { method: "POST", path: "/api/note/group",    desc: "Set group on an individual note",                params: ["path"] },
   NOTE_STATUS:     { method: "POST", path: "/api/note/status", desc: "Set note status (active/archived/trashed)",       params: ["path", "status"] },
   NOTE_PIN:        { method: "POST", path: "/api/note/pin",    desc: "Pin or unpin a note",                              params: ["path", "pinned"] },
+  NOTE_COLOR:      { method: "POST", path: "/api/note/color",  desc: "Set note color (CSS string or null)",              params: ["path", "color"] },
 
   // ── Lifecycle: trash & archive ──────────────────────────────────
   TRASH:           { method: "GET",  path: "/api/trash",       desc: "List trashed notes" },

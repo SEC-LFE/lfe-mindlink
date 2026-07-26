@@ -12,7 +12,8 @@ CREATE TABLE IF NOT EXISTS notes (
   embedding BLOB,                   -- Phase 2 linker upgrade: cached semantic vector
   content_hash TEXT,               -- sha1 of the file's raw content when last embedded
   grp TEXT NOT NULL DEFAULT 'public', -- link group (groups.md; "grp": GROUP is an SQL keyword)
-  pinned INTEGER NOT NULL DEFAULT 0  -- 1 = pinned (sorted first in lists)
+  pinned INTEGER NOT NULL DEFAULT 0,  -- 1 = pinned (sorted first in lists)
+  color TEXT                           -- CSS color string (null = no color)
 );
 
 CREATE TABLE IF NOT EXISTS tags (

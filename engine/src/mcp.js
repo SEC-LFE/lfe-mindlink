@@ -110,6 +110,18 @@ export function createMcpHandler(engine) {
       },
     },
     {
+      name: "set_note_color",
+      description: "Set or clear a note's color (CSS color string; null to clear)",
+      inputSchema: {
+        type: "object",
+        properties: {
+          path: stringParam("Vault-relative path of the note"),
+          color: { type: "string", description: 'CSS color string (e.g. "#FFD23F") or empty string to clear' },
+        },
+        required: ["path", "color"],
+      },
+    },
+    {
       name: "restore_note",
       description: "Restore a trashed or archived note back to active status",
       inputSchema: {
@@ -241,6 +253,15 @@ export function createMcpHandler(engine) {
         if (!args?.path || args.pinned === undefined) return err(null, E.TOOL_ARGS, "path and pinned are required");
         try {
           const r = engine.pinNote(args.path, args.pinned);
+          return ok(null, r);
+        } catch (e) {
+          return err(null, E.TOOL_ARGS, e.message);
+        }
+      }
+      case "set_note_color": {
+        if (!args?.path || args.color === undefined) return err(null, E.TOOL_ARGS, "path and color are required");
+        try {
+          const r = engine.setNoteColor(args.path, args.color);
           return ok(null, r);
         } catch (e) {
           return err(null, E.TOOL_ARGS, e.message);

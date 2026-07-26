@@ -235,6 +235,7 @@ export class Engine {
   startWatcher() { this._watcher.start(); }
   stopWatcher() { this._watcher.stop(); }
   pinNote(path, pinned) { return this.lifecycle.pinNote(path, pinned); }
+  setNoteColor(path, color) { return this.lifecycle.setNoteColor(path, color); }
   // ---------------------------------------------------------------- edit (immediate)
 
   /**

@@ -420,6 +420,20 @@ program
   );
 
 program
+  .command("color")
+  .description("Set a note's color (CSS string like '#FFD23F' or 'none' to clear)")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .argument("<notePath>", "vault-relative path, e.g. Projects/finance-app.md")
+  .argument("<color>", 'CSS color string, e.g. "#FFD23F" or "none" to clear')
+  .action(
+    withEngine(async (engine, notePath, color) => {
+      const val = color === "none" || color === "" ? null : color;
+      const r = engine.setNoteColor(notePath, val);
+      console.log(`Color set on ${r.path}: ${r.color ?? "(none)"}`);
+    })
+  );
+
+program
   .command("restore")
   .description("Restore a trashed or archived note back to active status")
   .argument("<vaultPath>", "path to your Obsidian vault")

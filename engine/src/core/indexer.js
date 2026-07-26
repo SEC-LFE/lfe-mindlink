@@ -330,7 +330,7 @@ export class Indexer {
     const where = status ? "WHERE n.status = ?" : "";
     const rows = this.db
       .prepare(
-        `SELECT n.id, n.path, n.title, n.status, n.pinned, COALESCE(n.grp, 'public') AS grp,
+        `SELECT n.id, n.path, n.title, n.status, n.pinned, n.color, COALESCE(n.grp, 'public') AS grp,
                 COALESCE(GROUP_CONCAT(t.name, ','), '') AS tags
            FROM notes n
            LEFT JOIN note_tags nt ON nt.note_id = n.id

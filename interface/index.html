@@ -787,6 +787,19 @@
     line-height: 1.9;
   }
 
+  .color-bar{
+    display: flex; flex-wrap: wrap; gap: 4px;
+    padding: 0 14px 8px; align-items: center;
+  }
+  .color-bar .swatch{
+    width: 18px; height: 18px; border-radius: 50%;
+    cursor: pointer; flex-shrink: 0;
+    border: 2px solid transparent;
+    transition: transform 0.12s, border-color 0.12s;
+  }
+  .color-bar .swatch:hover{ transform: scale(1.2); }
+  .color-bar .swatch.active{ border-color: var(--text); }
+
   /* rendered markdown (reader gets a comfortable reading size) */
   .md{ min-width: 0; }
   .md .meta{
@@ -1756,6 +1769,7 @@
             <button class="ub headbtn" id="panelAutolink">⚡ auto-link</button>
             <button class="ub headbtn" id="panelEdit">✦ ai edit</button>
           </div>
+          <div class="color-bar" id="colorBar"></div>
           <div id="readerBody"></div>
         </div>
       </div>
@@ -2879,6 +2893,13 @@ function drawCloud() {
     } else {
       ctx.fillStyle = colA(col, alpha);
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
+    }
+    if (n.note?.color) {
+      ctx.strokeStyle = colA(n.note.color, Math.max(alpha * 0.8, 0.4));
+      ctx.lineWidth = 2;
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1, p.r + 1.5), 0, 7); ctx.stroke();
+      ctx.lineWidth = 1;
     }
     if (isLive || (id === cloud.focus)) {
       ctx.strokeStyle = colA(m.accent, isLive ? 0.5 : 0.35);
@@ -4643,16 +4664,18 @@ function renderAll() {
   renderStatus();
 }
 
-// Open + populate the reader note card (index's view of openNote).
 function renderNote({ relPath, content, note, error }) {
   switchStage("reader");
   $("readerEmpty").style.display = "none";
+  $("readerScroll").style.display = "";
   $("readerPath").textContent = relPath;
-  // Pin toggle
+
+  // Pin toggle (issue #52)
   const pinBtn = $("panelPin");
   const isPinned = note?.pinned ? 1 : 0;
   pinBtn.dataset.pinned = isPinned;
   pinBtn.style.color = isPinned ? "var(--accent)" : "var(--text-faint)";
+  pinBtn.style.display = "";
   pinBtn.onclick = async () => {
     const next = !(pinBtn.dataset.pinned === "1");
     try {
@@ -4667,6 +4690,48 @@ function renderNote({ relPath, content, note, error }) {
       addMsg("assistant", "Couldn't toggle pin: " + err.message, true);
     }
   };
+
+  // Color swatches (issue #56)
+  const colorBar = $("colorBar");
+  if (colorBar) {
+    const swatches = [
+      "", "#FF6B6B", "#FFA94D", "#FFD43B", "#69DB7C",
+      "#63E6BE", "#4ECDC4", "#74C0FC", "#748FFC",
+      "#9775FA", "#DA77F2", "#F783AC",
+    ];
+    const current = note?.color || "";
+    colorBar.innerHTML = swatches.map((c) =>
+      `<span class="swatch ${c === current ? "active" : ""}" data-color="${c}" style="background:${c || "transparent"};${!c ? "border:2px dashed var(--text-faint);" : ""}"></span>`
+    ).join("");
+    colorBar.querySelectorAll(".swatch").forEach((el) => {
+      el.addEventListener("click", async () => {
+        const color = el.dataset.color || null;
+        try {
+          await api("/api/note/color", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ path: relPath, color }),
+          });
+          colorBar.querySelectorAll(".swatch").forEach((s) => s.classList.remove("active"));
+          el.classList.add("active");
+        } catch (err) {
+          addMsg("assistant", "Couldn't set color: " + err.message, true);
+        }
+      });
+    });
+  }
+
+  renderExplorer();
+  const body = $("readerBody");
+  if (error) {
+    body.innerHTML = `<div class="md"><p>Couldn't load ${escHtml(relPath)}: ${escHtml(error.message)}</p></div>`;
+    return;
+  }
+  body.innerHTML = `<div class="md">${mdToHtml(content)}</div>`;
+  body.querySelector(".md").prepend(noteTagsEditor(relPath, note?.tags ?? [], note?.group));
+  body.appendChild(backlinksBlock(relPath));
+  body.appendChild(outlineBlock());
+  body.appendChild(unlinkedBlock(relPath));
 }
 
 // In the chat "edited" branch, re-open the reader if it's the note being shown.

@@ -83,4 +83,23 @@ export class Lifecycle {
     if (this.ctx.emit) this.ctx.emit("note-changed", relPath);
     return { path: relPath, pinned: !!val };
   }
+  /**
+   * Set a note's color. Index-only — the .md file is never touched.
+   * @param {string} relPath
+   * @param {string|null} color — CSS color string, or null to clear
+   */
+  setNoteColor(relPath, color) {
+    if (color !== null && (typeof color !== "string" || !color.trim())) {
+      throw new Error("color must be a CSS color string or null");
+    }
+    const val = color ? color.trim() : null;
+    const note = this.db.prepare("SELECT id, color FROM notes WHERE path = ?").get(relPath);
+    if (!note) throw new Error(`No such note: ${relPath}`);
+    if (note.color === val) return { path: relPath, color: val };
+
+    this.db.prepare("UPDATE notes SET color = ? WHERE id = ?").run(val, note.id);
+    this.ctx.indexer.invalidate();
+    if (this.ctx.emit) this.ctx.emit("note-changed", relPath);
+    return { path: relPath, color: val };
+  }
 }

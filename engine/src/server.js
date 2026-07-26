@@ -240,6 +240,12 @@ export function startServer(vaultPath, { port = 7440, host = "127.0.0.1", noWatc
         if (!notePath || content === undefined) return json(res, 400, { error: "path and content are required" });
         return json(res, 200, engine.saveNote(notePath, content));
       },
+      async NOTE_COLOR() {
+        const { path: notePath, color } = await readBody(req);
+        if (!notePath || color === undefined) return json(res, 400, { error: "path and color are required (null to clear)" });
+        try { return json(res, 200, engine.setNoteColor(notePath, color)); }
+        catch (err) { return json(res, 400, { error: err.message }); }
+      },
       async LINK() {
         const { source, target } = await readBody(req);
         if (!source || !target) return json(res, 400, { error: "source and target are required" });
