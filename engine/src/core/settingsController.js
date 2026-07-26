@@ -5,7 +5,7 @@
 // Engine delegates; no settings policy lives in Engine.
 import fs from "node:fs";
 import path from "node:path";
-import { loadSettings, saveSettings, SETTING_KEYS, PROVIDERS } from "./settings.js";
+import { loadSettings, saveSettings, SETTING_KEYS, BOOLEAN_SETTING_KEYS, PROVIDERS } from "./settings.js";
 import { scanHiddenCandidates } from "./vault/walk.js";
 
 export class Settings {
@@ -33,14 +33,31 @@ export class Settings {
       if (typeof value !== "string" || !value.trim()) throw new Error(`Setting "${key}" must be a non-empty string`);
       clean[key] = value.trim();
     }
+    for (const key of BOOLEAN_SETTING_KEYS) {
+      const value = patch[key];
+      if (value === undefined) continue;
+      if (typeof value !== "boolean") throw new Error(`Setting "${key}" must be a boolean`);
+      clean[key] = value;
+    }
     if (clean.provider && !PROVIDERS.includes(clean.provider.toLowerCase())) {
       throw new Error(`Unknown provider "${clean.provider}" (expected ${PROVIDERS.join(", ")})`);
     }
     if (clean.provider) clean.provider = clean.provider.toLowerCase();
-    if (!Object.keys(clean).length) throw new Error(`Nothing to update (settable keys: ${SETTING_KEYS.join(", ")})`);
+    if (!Object.keys(clean).length) throw new Error(`Nothing to update (settable keys: ${[...SETTING_KEYS, ...BOOLEAN_SETTING_KEYS].join(", ")})`);
 
+    const oldWatcher = this.ctx.settings.watcher;
     this.ctx.settings = { ...this.ctx.settings, ...clean };
     saveSettings(this.vaultPath, this.ctx.settings);
+
+    // Watcher toggle: start/stop the watcher when the setting changes.
+    if (clean.watcher !== undefined && clean.watcher !== oldWatcher) {
+      if (clean.watcher) {
+        this.ctx.engine.startWatcher();
+      } else {
+        this.ctx.engine.stopWatcher();
+      }
+    }
+
     this.ctx.invalidateAdapter(); // next AI call picks up the new provider/config
     return this.getSettings();
   }

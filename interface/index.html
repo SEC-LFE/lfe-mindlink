@@ -3712,6 +3712,31 @@ async function renderSettings() {
   });
   body.appendChild(provGroup);
 
+  // --- Filesystem watcher (issue #36): auto-sync on external changes
+  const watcherGroup = document.createElement("div");
+  watcherGroup.className = "settings-group";
+  watcherGroup.innerHTML = `
+    <div class="sg-label">filesystem watcher</div>
+    <label class="toggle-row"><input type="checkbox" id="setWatcher" ${settings.watcher ? "checked" : ""}>
+      <span>auto-sync on external file changes (requires <code>mindlink serve</code>)</span></label>
+    <div class="sg-note">Watches the vault with chokidar. When enabled, edits in external tools (Obsidian, vim) sync to the graph within ~500ms.</div>`;
+  watcherGroup.querySelector("#setWatcher").addEventListener("change", async (e) => {
+    const enabled = e.target.checked;
+    try {
+      const result = await api("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ watcher: enabled }),
+      });
+      settings = { ...settings, watcher: result.watcher };
+      addMsg("assistant", `Filesystem watcher ${enabled ? "enabled" : "disabled"}.`);
+    } catch (err) {
+      e.target.checked = !enabled;
+      addMsg("assistant", "Couldn't toggle watcher: " + err.message, true);
+    }
+  });
+  body.appendChild(watcherGroup);
+
   // --- link groups: groups.md stays the source of truth, but it's edited
   // here as a FORM (groups + traits, folder defaults, link rules) that the
   // engine serializes back to the file (POST /api/groups/config). The raw

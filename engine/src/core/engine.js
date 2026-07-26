@@ -26,6 +26,7 @@ import { loadSettings } from "./settings.js";
 import { isAiRestricted } from "./groups.js";
 import { readFileRaw } from "./vault/noteIO.js";
 import { Reset } from "./reset.js";
+import { Watcher } from "./watcher.js";
 import { Lifecycle } from "./lifecycle.js";
 
 export class Engine {
@@ -103,6 +104,9 @@ export class Engine {
     // (the ctx facade already wires on/off/emit to this same emitter) so the
     // HTTP bridge can subscribe to note-changed / approvals for SSE push.
     this._emitter = emitter;
+    // Issue #36: filesystem watcher. Not started by default — call
+    // startWatcher() to enable (serve starts it; one-shot commands don't).
+    this._watcher = new Watcher(this.vaultPath, () => this.sync());
   }
   // ---- Event bus (issue #18 / #27): subscribe to note-changed / approvals ----
   on(event, fn) { return this._emitter.on(event, fn); }
@@ -118,7 +122,10 @@ export class Engine {
     if (!this._adapter) this._adapter = await getAdapter(this.settings.provider, this.settings);
     return this._adapter;
   }
-  close() { this.db.close(); }
+  close() {
+    this.stopWatcher();
+    this.db.close();
+  }
 
   // ---- Settings: delegated to the Settings controller (issue #8) ----
   getSettings() { return this.settingsCtl.getSettings(); }
@@ -223,6 +230,10 @@ export class Engine {
   setNoteStatus(path, status) { return this.lifecycle.setNoteStatus(path, status); }
   listTrash() { return this.lifecycle.listTrash(); }
   emptyTrash() { return this.lifecycle.emptyTrash(); }
+
+  // ---- Watcher: delegated to the Watcher controller (issue #36) ----
+  startWatcher() { this._watcher.start(); }
+  stopWatcher() { this._watcher.stop(); }
   // ---------------------------------------------------------------- edit (immediate)
 
   /**

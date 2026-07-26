@@ -47,9 +47,15 @@ function readBody(req) {
   });
 }
 
-export function startServer(vaultPath, { port = 7440, host = "127.0.0.1" } = {}) {
+export function startServer(vaultPath, { port = 7440, host = "127.0.0.1", noWatch = false } = {}) {
   let engine = new Engine(vaultPath);
   engine.sync();
+
+  // Issue #36: start the watcher by default (serve is an interactive session).
+  // --no-watch or settings.watcher=false disables it.
+  if (!noWatch && engine.getSettings().watcher !== false) {
+    engine.startWatcher();
+  }
 
   // One ingest batch at a time, run in the background so the UI can poll
   // progress instead of staring at a blocked request (real AI providers take

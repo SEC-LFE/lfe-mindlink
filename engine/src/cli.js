@@ -502,9 +502,10 @@ program
   .description("Start the local HTTP bridge used by the desktop interface")
   .argument("<vaultPath>", "path to your Obsidian vault")
   .option("-p, --port <port>", "port to listen on", "7440")
+  .option("--no-watch", "disable the filesystem watcher for external changes")
   .action(async (vaultPath, opts) => {
     const { startServer } = await import("./server.js");
-    await startServer(vaultPath, { port: Number(opts.port) });
+    await startServer(vaultPath, { port: Number(opts.port), noWatch: opts.watch === false });
   });
 
 /** Minimal line diff: shows removed (-) and added (+) lines. */
