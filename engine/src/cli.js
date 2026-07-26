@@ -63,9 +63,11 @@ program
   .description("Full-text search across the vault's notes")
   .argument("<vaultPath>", "path to your Obsidian vault")
   .argument("<query>", "text to search for")
+  .option("--json", "output as JSON")
   .action(
-    withEngine(async (engine, query) => {
+    withEngine(async (engine, query, opts) => {
       const results = engine.search(query);
+      if (opts.json) { console.log(JSON.stringify(results, null, 2)); return; }
       if (!results.length) {
         console.log(`No matches for "${query}".`);
         return;
@@ -132,14 +134,15 @@ program
       console.log(`\nQueued ${queued.length} draft(s). Review with \`approvals\`, then \`approve-all\` or \`approve <id>\`.`);
     })
   );
-
 program
   .command("approvals")
   .description("List notes pending approval")
   .argument("<vaultPath>", "path to your Obsidian vault")
+  .option("--json", "output as JSON")
   .action(
-    withEngine(async (engine) => {
+    withEngine(async (engine, opts) => {
       const rows = engine.listApprovals();
+      if (opts.json) { console.log(JSON.stringify(rows, null, 2)); return; }
       if (rows.length === 0) {
         console.log("No notes pending approval.");
         return;
@@ -161,9 +164,11 @@ program
   .description("Write an approved draft into the vault and wire its links")
   .argument("<vaultPath>", "path to your Obsidian vault")
   .argument("<id>", "approval queue entry id")
+  .option("--json", "output as JSON")
   .action(
-    withEngine(async (engine, id) => {
+    withEngine(async (engine, id, opts) => {
       const result = engine.approve(Number(id));
+      if (opts.json) { console.log(JSON.stringify(result, null, 2)); return; }
       console.log(`Approved: wrote ${result.path}`);
       for (const target of result.links) console.log(`  linked <-> ${target}`);
     })
@@ -174,12 +179,15 @@ program
   .description("Discard a pending draft without writing anything")
   .argument("<vaultPath>", "path to your Obsidian vault")
   .argument("<id>", "approval queue entry id")
+  .option("--json", "output as JSON")
   .action(
-    withEngine(async (engine, id) => {
+    withEngine(async (engine, id, opts) => {
       const result = engine.discard(Number(id));
+      if (opts.json) { console.log(JSON.stringify(result, null, 2)); return; }
       console.log(`Discarded draft #${result.id} (${result.path}).`);
     })
   );
+
 
 program
   .command("approve-all")
@@ -353,15 +361,16 @@ program
       }
     })
   );
-
 program
   .command("autolink")
   .description("Wikipedia-style: turn first mentions of known note names into inline [[links]] (immediate)")
   .argument("<vaultPath>", "path to your Obsidian vault")
   .argument("<notePath>", "vault-relative path, e.g. AI/rag-pipelines.md")
+  .option("--json", "output as JSON")
   .action(
-    withEngine(async (engine, notePath) => {
+    withEngine(async (engine, notePath, opts) => {
       const r = engine.autolinkNote(notePath);
+      if (opts.json) { console.log(JSON.stringify(r, null, 2)); return; }
       if (!r.changed) {
         console.log(`No new inline links found for ${r.path}.`);
         return;
@@ -468,22 +477,87 @@ program
       console.log(`Empty trash: removed ${removed} note(s) permanently.`);
     })
   );
-
 program
   .command("link")
   .description("Manually link two EXISTING notes both ways (applies immediately, no approval)")
   .argument("<vaultPath>", "path to your Obsidian vault")
   .argument("<source>", "vault-relative path, e.g. AI/rag-pipelines.md")
   .argument("<target>", "vault-relative path, e.g. Projects/finance-app.md")
+  .option("--json", "output as JSON")
   .action(
-    withEngine(async (engine, source, target) => {
+    withEngine(async (engine, source, target, opts) => {
       const r = engine.linkNotes(source, target);
+      if (opts.json) { console.log(JSON.stringify(r, null, 2)); return; }
       if (r.partial) {
         const dir = r.directions.forward ? `${r.source} -> ${r.target}` : `${r.target} -> ${r.source}`;
         console.log(`Linked one way only (${dir}) — link rules forbid the reverse (${r.sourceGroup} vs ${r.targetGroup}, see groups.md).`);
       } else {
         console.log(`Linked ${r.source} <-> ${r.target}`);
       }
+    })
+  );
+program
+  .command("list")
+  .description("List notes in the vault, optionally filtered by folder prefix")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .argument("[folder]", "optional folder prefix filter, e.g. Projects")
+  .option("--json", "output as JSON")
+  .action(
+    withEngine(async (engine, folder, opts) => {
+      let notes = engine.listNotes();
+      if (folder) notes = notes.filter((n) => n.path.startsWith(folder + "/") || n.path.startsWith(folder));
+      if (opts.json) { console.log(JSON.stringify(notes, null, 2)); return; }
+      if (!notes.length) { console.log("No notes found."); return; }
+      console.table(notes.map((n) => ({
+        path: n.path,
+        title: n.title || "",
+        tags: (n.tags || []).join(","),
+        group: n.group || "public",
+        pinned: n.pinned ? "★" : "",
+        color: n.color || "",
+      })));
+    })
+  );
+program
+  .command("graph")
+  .description("Dump the full graph as JSON (notes, links, pending, folders)")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .option("--json", "output as JSON")
+  .action(
+    withEngine(async (engine, opts) => {
+      const g = engine.getGraph();
+      console.log(JSON.stringify(g, null, 2));
+    })
+  );
+program
+  .command("backlinks")
+  .description("Show notes that link TO a given note")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .argument("<path>", "vault-relative path, e.g. AI/rag-pipelines.md")
+  .option("--json", "output as JSON")
+  .action(
+    withEngine(async (engine, path, opts) => {
+      const g = engine.getGraph();
+      const links = g.links.filter((l) => l.target === path);
+      const sources = links.map((l) => ({ source: l.source, label: l.label || "" }));
+      if (opts.json) { console.log(JSON.stringify(sources, null, 2)); return; }
+      if (!sources.length) { console.log(`No backlinks to ${path}.`); return; }
+      console.log(`Backlinks to ${path}:`);
+      for (const s of sources) console.log(`  ${s.source}${s.label ? " (" + s.label + ")" : ""}`);
+    })
+  );
+program
+  .command("tags")
+  .description("Set tags on a note (replaces all existing tags)")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .argument("<path>", "vault-relative path, e.g. AI/rag-pipelines.md")
+  .argument("<tags...>", "one or more tags to set")
+  .option("--json", "output as JSON")
+  .action(
+    withEngine(async (engine, path, tags, opts) => {
+      const result = engine.setTags(path, tags);
+      if (opts.json) { console.log(JSON.stringify(result, null, 2)); return; }
+      console.log(`Tags set on ${path}: ${tags.join(", ")}`);
     })
   );
 program
