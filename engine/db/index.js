@@ -43,6 +43,7 @@ function migrate(db) {
   // the notes/links/tags contracts are untouched.
   if (!columns.has("fingerprint")) db.exec("ALTER TABLE notes ADD COLUMN fingerprint TEXT");
   if (!columns.has("embedded_hash")) db.exec("ALTER TABLE notes ADD COLUMN embedded_hash TEXT");
+  if (!columns.has("pinned")) db.exec("ALTER TABLE notes ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0");
   // FTS5 full-text index (cache over notes' rendered text). Created guarded:
   // some better-sqlite3 builds lack the porter tokenizer or FTS5 entirely; if
   // so, search() falls back to a file scan and the vault still opens.

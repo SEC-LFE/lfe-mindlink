@@ -230,15 +230,15 @@ export function startServer(vaultPath, { port = 7440, host = "127.0.0.1", noWatc
         try { return json(res, 200, engine.setNoteStatus(notePath, status)); }
         catch (err) { return json(res, 400, { error: err.message }); }
       },
+      async NOTE_PIN() {
+        const { path: notePath, pinned } = await readBody(req);
+        if (!notePath || pinned === undefined) return json(res, 400, { error: "path and pinned (boolean) are required" });
+        return json(res, 200, engine.pinNote(notePath, pinned));
+      },
       async NOTE_SAVE() {
         const { path: notePath, content } = await readBody(req);
         if (!notePath || content === undefined) return json(res, 400, { error: "path and content are required" });
         return json(res, 200, engine.saveNote(notePath, content));
-      },
-      async TAGS() {
-        const { path: notePath, tags } = await readBody(req);
-        if (!notePath || !Array.isArray(tags)) return json(res, 400, { error: "path and tags (array) are required" });
-        return json(res, 200, engine.setTags(notePath, tags));
       },
       async LINK() {
         const { source, target } = await readBody(req);

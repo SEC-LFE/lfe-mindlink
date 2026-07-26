@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS notes (
   status TEXT NOT NULL DEFAULT 'active',  -- 'active' | 'pending_approval' | 'discarded'
   embedding BLOB,                   -- Phase 2 linker upgrade: cached semantic vector
   content_hash TEXT,               -- sha1 of the file's raw content when last embedded
-  grp TEXT NOT NULL DEFAULT 'public' -- link group (groups.md; "grp": GROUP is an SQL keyword)
+  grp TEXT NOT NULL DEFAULT 'public', -- link group (groups.md; "grp": GROUP is an SQL keyword)
+  pinned INTEGER NOT NULL DEFAULT 0  -- 1 = pinned (sorted first in lists)
 );
 
 CREATE TABLE IF NOT EXISTS tags (

@@ -1750,6 +1750,7 @@
         <div class="reader">
           <div class="reader-actions">
             <span class="rpath" id="readerPath"></span>
+            <button class="ub headbtn" id="panelPin">★</button>
             <button class="ub headbtn" id="panelRaw">✎ edit file</button>
             <button class="ub headbtn" id="panelLink">⛓ link</button>
             <button class="ub headbtn" id="panelAutolink">⚡ auto-link</button>
@@ -4646,19 +4647,26 @@ function renderAll() {
 function renderNote({ relPath, content, note, error }) {
   switchStage("reader");
   $("readerEmpty").style.display = "none";
-  $("readerScroll").style.display = "";
   $("readerPath").textContent = relPath;
-  renderExplorer();
-  const body = $("readerBody");
-  if (error) {
-    body.innerHTML = `<div class="md"><p>Couldn't load ${escHtml(relPath)}: ${escHtml(error.message)}</p></div>`;
-    return;
-  }
-  body.innerHTML = `<div class="md">${mdToHtml(content)}</div>`;
-  body.querySelector(".md").prepend(noteTagsEditor(relPath, note?.tags ?? [], note?.group));
-  body.appendChild(backlinksBlock(relPath));
-  body.appendChild(outlineBlock());
-  body.appendChild(unlinkedBlock(relPath));
+  // Pin toggle
+  const pinBtn = $("panelPin");
+  const isPinned = note?.pinned ? 1 : 0;
+  pinBtn.dataset.pinned = isPinned;
+  pinBtn.style.color = isPinned ? "var(--accent)" : "var(--text-faint)";
+  pinBtn.onclick = async () => {
+    const next = !(pinBtn.dataset.pinned === "1");
+    try {
+      await api("/api/note/pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: relPath, pinned: next }),
+      });
+      pinBtn.dataset.pinned = next ? "1" : "0";
+      pinBtn.style.color = next ? "var(--accent)" : "var(--text-faint)";
+    } catch (err) {
+      addMsg("assistant", "Couldn't toggle pin: " + err.message, true);
+    }
+  };
 }
 
 // In the chat "edited" branch, re-open the reader if it's the note being shown.

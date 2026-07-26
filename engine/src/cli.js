@@ -396,6 +396,30 @@ program
   );
 
 program
+  .command("pin")
+  .description("Pin a note (sorted first in lists and graph)")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .argument("<notePath>", "vault-relative path, e.g. Projects/finance-app.md")
+  .action(
+    withEngine(async (engine, notePath) => {
+      const r = engine.pinNote(notePath, true);
+      console.log(`Pinned ${r.path}`);
+    })
+  );
+
+program
+  .command("unpin")
+  .description("Unpin a note")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .argument("<notePath>", "vault-relative path, e.g. Projects/finance-app.md")
+  .action(
+    withEngine(async (engine, notePath) => {
+      const r = engine.pinNote(notePath, false);
+      console.log(`Unpinned ${r.path}`);
+    })
+  );
+
+program
   .command("restore")
   .description("Restore a trashed or archived note back to active status")
   .argument("<vaultPath>", "path to your Obsidian vault")

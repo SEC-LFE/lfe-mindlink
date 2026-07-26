@@ -234,6 +234,7 @@ export class Engine {
   // ---- Watcher: delegated to the Watcher controller (issue #36) ----
   startWatcher() { this._watcher.start(); }
   stopWatcher() { this._watcher.stop(); }
+  pinNote(path, pinned) { return this.lifecycle.pinNote(path, pinned); }
   // ---------------------------------------------------------------- edit (immediate)
 
   /**

@@ -98,6 +98,18 @@ export function createMcpHandler(engine) {
       },
     },
     {
+      name: "pin_note",
+      description: "Pin or unpin a note (pinned notes sort first in lists and graph)",
+      inputSchema: {
+        type: "object",
+        properties: {
+          path: stringParam("Vault-relative path of the note"),
+          pinned: { type: "boolean", description: "true to pin, false to unpin" },
+        },
+        required: ["path", "pinned"],
+      },
+    },
+    {
       name: "restore_note",
       description: "Restore a trashed or archived note back to active status",
       inputSchema: {
@@ -220,6 +232,15 @@ export function createMcpHandler(engine) {
         if (!args?.path) return err(null, E.TOOL_ARGS, "path is required");
         try {
           const r = engine.setNoteStatus(args.path, "trashed");
+          return ok(null, r);
+        } catch (e) {
+          return err(null, E.TOOL_ARGS, e.message);
+        }
+      }
+      case "pin_note": {
+        if (!args?.path || args.pinned === undefined) return err(null, E.TOOL_ARGS, "path and pinned are required");
+        try {
+          const r = engine.pinNote(args.path, args.pinned);
           return ok(null, r);
         } catch (e) {
           return err(null, E.TOOL_ARGS, e.message);

@@ -74,6 +74,7 @@ export const API_ROUTES = {
   FOLDER_GROUP:    { method: "POST", path: "/api/folder/group",  desc: "Set default group for a folder",                 params: ["folder"] },
   NOTE_GROUP:      { method: "POST", path: "/api/note/group",    desc: "Set group on an individual note",                params: ["path"] },
   NOTE_STATUS:     { method: "POST", path: "/api/note/status", desc: "Set note status (active/archived/trashed)",       params: ["path", "status"] },
+  NOTE_PIN:        { method: "POST", path: "/api/note/pin",    desc: "Pin or unpin a note",                              params: ["path", "pinned"] },
 
   // ── Lifecycle: trash & archive ──────────────────────────────────
   TRASH:           { method: "GET",  path: "/api/trash",       desc: "List trashed notes" },

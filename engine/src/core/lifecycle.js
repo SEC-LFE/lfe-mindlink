@@ -55,7 +55,6 @@ export class Lifecycle {
       tags: r.tags ? r.tags.split(",") : [],
     }));
   }
-
   /**
    * Permanently delete all trashed notes from disk and re-index.
    */
@@ -67,5 +66,21 @@ export class Lifecycle {
     }
     this.ctx.sync();
     return { removed: trashed.length };
+  }
+  /**
+   * Pin or unpin a note. Index-only — the .md file is never touched.
+   * @param {string} relPath
+   * @param {boolean} pinned — true to pin, false to unpin
+   */
+  pinNote(relPath, pinned) {
+    const note = this.db.prepare("SELECT id, pinned FROM notes WHERE path = ?").get(relPath);
+    if (!note) throw new Error(`No such note: ${relPath}`);
+    const val = pinned ? 1 : 0;
+    if (note.pinned === val) return { path: relPath, pinned: !!val };
+
+    this.db.prepare("UPDATE notes SET pinned = ? WHERE id = ?").run(val, note.id);
+    this.ctx.indexer.invalidate();
+    if (this.ctx.emit) this.ctx.emit("note-changed", relPath);
+    return { path: relPath, pinned: !!val };
   }
 }

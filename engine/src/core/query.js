@@ -80,15 +80,21 @@ export class Query {
         matches.push({ line: i + 1, text: lines[i].trim().slice(Math.max(0, start - 0), start + 120).trim() });
         score += 1;
       }
-      if (score > 0) results.push({ path: note.path, title: note.title, tags: note.tags, group: note.group, score, matches });
+      if (score > 0) results.push({ path: note.path, title: note.title, tags: note.tags, group: note.group, pinned: note.pinned, score, matches });
     }
-    return results.sort((a, b) => b.score - a.score);
+    return results.sort((a, b) => {
+      // Pinned first, then by score descending
+      if (a.pinned !== b.pinned) return (b.pinned || 0) - (a.pinned || 0);
+      return b.score - a.score;
+    });
   }
 
   /** Everything the interface's graph view needs, in one call. */
   getGraph({ status = 'active' } = {}) {
     this.ctx.sync();
-    const notes = this.ctx.indexer.listNotes({ status });
+    let notes = this.ctx.indexer.listNotes({ status });
+    // Pinned notes sort first
+    notes = [...notes].sort((a, b) => (b.pinned || 0) - (a.pinned || 0));
     const links = this.db
       .prepare(
         `SELECT s.path AS source, t.path AS target
