@@ -8,6 +8,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Engine } from "./core/engine.js";
+import { matchRoute } from "./api-contract.js";
+import { createMcpHandler } from "./mcp.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const INTERFACE_DIR = path.resolve(__dirname, "../../interface");
@@ -53,34 +55,22 @@ export function startServer(vaultPath, { port = 7440, host = "127.0.0.1" } = {})
   // progress instead of staring at a blocked request (real AI providers take
   // seconds per file — a 50-file import is minutes).
   let ingestJob = null;
+  const mcpHandler = createMcpHandler(engine);
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host}`);
     const route = `${req.method} ${url.pathname}`;
-
-    try {
-      if (req.method === "OPTIONS") return json(res, 204, {});
-
-      if (route === "GET /api/health") {
-        return json(res, 200, {
-          ok: true,
-          vault: engine.vaultPath,
-          provider: engine.getSettings().provider,
-          port,
-          home: os.homedir(), // default "device root" suggestion for the UI
-        });
-      }
-      if (route === "GET /api/events") {
-        // Issue #18 / #27: push instead of poll. The interface opens an
-        // EventSource here; we forward the engine's in-process
-        // `note-changed` / `approvals` EventEmitter (the seam Q1 /
-        // ADR 001 already emitted) so an idle vault triggers zero reconcile
-        // work — the client only refreshes on a real event.
-        res.writeHead(200, {
-          "Content-Type": "text/event-stream",
-          "Cache-Control": "no-cache, no-transform",
-          Connection: "keep-alive",
-        });
+    // Route handlers keyed by API_ROUTES key.
+    // Each is (req, res, url, params) => response | undefined.
+    // Returning undefined means the handler already sent the response (SSE).
+    const H = {
+      HEALTH() {
+        return json(res, 200, { ok: true, vault: engine.vaultPath,
+          provider: engine.getSettings().provider, port, home: os.homedir() });
+      },
+      EVENTS() {
+        res.writeHead(200, { "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" });
         res.write("retry: 3000\n\n");
         const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
         const onNote = (p) => send("note-changed", p);
@@ -88,213 +78,191 @@ export function startServer(vaultPath, { port = 7440, host = "127.0.0.1" } = {})
         engine.on("note-changed", onNote);
         engine.on("approvals", onApprovals);
         const heartbeat = setInterval(() => res.write(": ping\n\n"), 15000);
-        req.on("close", () => {
-          clearInterval(heartbeat);
-          engine.off("note-changed", onNote);
-          engine.off("approvals", onApprovals);
-        });
-        return; // keep the response open
-      }
-      if (route === "GET /api/settings") {
+        req.on("close", () => { clearInterval(heartbeat);
+          engine.off("note-changed", onNote); engine.off("approvals", onApprovals); });
+      },
+      SETTINGS_GET() {
         return json(res, 200, { ...engine.getSettings(), vault: engine.vaultPath });
-      }
-      if (route === "POST /api/settings") {
+      },
+      async SETTINGS_POST() {
         const patch = await readBody(req);
         return json(res, 200, engine.updateSettings(patch));
-      }
-      if (route === "POST /api/vault") {
-        // Switch which vault this engine serves, live. The new path must be
-        // an existing directory — same strictness as the CLI; creating a
-        // brand-new vault is a deliberate act (start.sh / `init`), not a
-        // side effect of a typo in the settings panel.
+      },
+      async VAULT() {
         const { path: newVault } = await readBody(req);
         if (!newVault) return json(res, 400, { error: "path is required" });
-        const next = new Engine(newVault); // throws if not a directory
-        next.sync();
-        engine.close();
-        engine = next;
+        const next = new Engine(newVault);
+        next.sync(); engine.close(); engine = next;
         return json(res, 200, { ok: true, vault: engine.vaultPath, provider: engine.getSettings().provider });
-      }
-      if (route === "GET /api/graph") {
-        return json(res, 200, engine.getGraph());
-      }
-      if (route === "POST /api/folders/hidden") {
+      },
+      GRAPH() { return json(res, 200, engine.getGraph()); },
+      UNLINKED() {
+        try { engine.sync(); return json(res, 200, { items: engine.unlinkedMentions() }); }
+        catch (err) { return json(res, 500, { error: err.message }); }
+      },
+      async FOLDERS_HIDDEN() {
         const { hiddenFolders } = await readBody(req);
         return json(res, 200, { hiddenFolders: engine.setHiddenFolders(hiddenFolders) });
-      }
-      if (route === "POST /api/folders/revealed") {
+      },
+      async FOLDERS_REVEALED() {
         const { revealedFolders } = await readBody(req);
         return json(res, 200, { revealedFolders: engine.setRevealedFolders(revealedFolders) });
-      }
-      if (route === "GET /api/folders/hidden-candidates") {
+      },
+      FOLDERS_HIDDEN_CAND() {
         return json(res, 200, { candidates: engine.listHiddenCandidates() });
-      }
-      if (route === "GET /api/approvals") {
-        return json(res, 200, engine.listApprovals());
-      }
-      if (route === "GET /api/search") {
+      },
+      APPROVALS() { return json(res, 200, engine.listApprovals()); },
+      SEARCH() {
         const hidden = url.searchParams.get("hidden") !== "0";
         return json(res, 200, engine.search(url.searchParams.get("q") ?? "", { hidden }));
-      }
-      if (route === "GET /api/note") {
+      },
+      NOTE() {
         const relPath = url.searchParams.get("path") ?? "";
         const abs = path.join(engine.vaultPath, relPath);
-        if (!abs.startsWith(engine.vaultPath) || !fs.existsSync(abs)) {
+        if (!abs.startsWith(engine.vaultPath) || !fs.existsSync(abs))
           return json(res, 404, { error: `No such note: ${relPath}` });
-        }
         return json(res, 200, { path: relPath, content: fs.readFileSync(abs, "utf-8") });
-      }
-      if (route === "POST /api/sync") {
-        return json(res, 200, engine.sync());
-      }
-      if (route === "POST /api/embed") {
-        return json(res, 200, await engine.ensureEmbeddings());
-      }
-      if (route === "POST /api/index-folders") {
-        return json(res, 200, engine.generateFolderIndexes());
-      }
-      if (route === "GET /api/reset/candidates") {
-        return json(res, 200, engine.listResetCandidates());
-      }
-      if (route === "POST /api/reset") {
+      },
+      SYNC() { return json(res, 200, engine.sync()); },
+      async EMBED() { return json(res, 200, await engine.ensureEmbeddings()); },
+      INDEX_FOLDERS() { return json(res, 200, engine.generateFolderIndexes()); },
+      RESET_CANDIDATES() { return json(res, 200, engine.listResetCandidates()); },
+      async RESET() {
         const { paths } = await readBody(req);
         if (!Array.isArray(paths)) return json(res, 400, { error: "paths (array) is required" });
-        try {
-          return json(res, 200, engine.resetGenerated(paths));
-        } catch (err) {
-          return json(res, 400, { error: err.message });
-        }
-      }
-      if (route === "POST /api/wipe") {
+        try { return json(res, 200, engine.resetGenerated(paths)); }
+        catch (err) { return json(res, 400, { error: err.message }); }
+      },
+      async WIPE() {
         const { paths } = await readBody(req);
-        if (!Array.isArray(paths) || !paths.length) {
+        if (!Array.isArray(paths) || !paths.length)
           return json(res, 400, { error: "paths (non-empty array) is required" });
-        }
-        try {
-          return json(res, 200, engine.wipeNotes(paths));
-        } catch (err) {
-          return json(res, 400, { error: err.message });
-        }
-      }
-      if (route === "POST /api/wipe-all") {
-        // Destructive: deletes every .md note + generated artifacts + the
-        // index cache, leaving .mindlink config + groups.md so the engine
-        // stays functional. The client must confirm before calling.
-        try {
-          return json(res, 200, engine.wipeEntireVault());
-        } catch (err) {
-          return json(res, 500, { error: err.message });
-        }
-      }
-      if (route === "POST /api/chat") {
+        try { return json(res, 200, engine.wipeNotes(paths)); }
+        catch (err) { return json(res, 400, { error: err.message }); }
+      },
+      WIPE_ALL() {
+        try { return json(res, 200, engine.wipeEntireVault()); }
+        catch (err) { return json(res, 500, { error: err.message }); }
+      },
+      async CHAT() {
         const { message } = await readBody(req);
         if (!message) return json(res, 400, { error: "message is required" });
         return json(res, 200, await engine.chat(message));
-      }
-      if (route === "POST /api/add") {
+      },
+      async ADD() {
         const { description } = await readBody(req);
         if (!description) return json(res, 400, { error: "description is required" });
         return json(res, 200, await engine.addNote(description));
-      }
-      if (route === "POST /api/ingest") {
+      },
+      async NOTEBOOK() {
+        const { topic } = await readBody(req);
+        if (!topic || !String(topic).trim()) return json(res, 400, { error: "topic is required" });
+        try { return json(res, 200, await engine.createNotebook(String(topic).trim())); }
+        catch (err) { return json(res, 400, { error: err.message }); }
+      },
+      async INGEST() {
         const { path: sourcePath } = await readBody(req);
         if (!sourcePath) return json(res, 400, { error: "path is required" });
-        if (ingestJob && !ingestJob.finished) {
+        if (ingestJob && !ingestJob.finished)
           return json(res, 409, { error: `An ingest batch is already running (${ingestJob.done}/${ingestJob.total})` });
-        }
         ingestJob = { source: sourcePath, total: 0, done: 0, current: null, finished: false, result: null, error: null };
         const job = ingestJob;
-        engine
-          .ingestPath(sourcePath, {
-            onProgress: ({ file, index, total }) => {
-              job.total = total; job.done = index; job.current = file;
-            },
-          })
-          .then((result) => { job.result = result; })
-          .catch((err) => { job.error = err.message; })
+        engine.ingestPath(sourcePath, { onProgress: ({ file, index, total }) => {
+          job.total = total; job.done = index; job.current = file;
+        }}).then((r) => { job.result = r; }).catch((e) => { job.error = e.message; })
           .finally(() => { job.finished = true; job.current = null; });
         return json(res, 200, { started: true, source: sourcePath });
-      }
-      if (route === "GET /api/ingest/status") {
-        return json(res, 200, ingestJob ?? { idle: true });
-      }
-      if (route === "POST /api/approvals/batch") {
+      },
+      INGEST_STATUS() { return json(res, 200, ingestJob ?? { idle: true }); },
+      async APPROVALS_BATCH() {
         const { ids, action } = await readBody(req);
         if (!Array.isArray(ids) || !ids.length) return json(res, 400, { error: "ids (non-empty array) is required" });
         if (action !== "approve" && action !== "discard") return json(res, 400, { error: "action must be 'approve' or 'discard'" });
-        const result = action === "approve" ? engine.approveMany(ids) : engine.discardMany(ids);
-        return json(res, 200, result);
-      }
-      if (route === "POST /api/edit") {
-        const { path: notePath, instruction, allowPrivate } = await readBody(req);
-        if (!notePath || !instruction) return json(res, 400, { error: "path and instruction are required" });
-        try {
-          return json(res, 200, await engine.editNote(notePath, instruction, { allowPrivate: !!allowPrivate }));
-        } catch (err) {
-          if (err.code !== "AI_CONSENT_REQUIRED") throw err;
-          // 403 with a machine-readable code so the interface can ask the
-          // user and retry with allowPrivate: true.
-          return json(res, 403, { error: err.message, code: err.code, path: notePath, group: err.group });
-        }
-      }
-      if (route === "GET /api/groups") {
-        return json(res, 200, { ...engine.getGroups(), violations: engine.linkViolations() });
-      }
-      if (route === "POST /api/groups") {
-        const { content } = await readBody(req);
-        if (typeof content !== "string") return json(res, 400, { error: "content (string) is required" });
-        return json(res, 200, { ...engine.saveGroups(content), violations: engine.linkViolations() });
-      }
-      if (route === "POST /api/groups/config") {
-        // Structured save from the visual groups editor — serialized to the
-        // same groups.md the raw editor writes (the file stays authoritative).
-        const structured = await readBody(req);
-        return json(res, 200, { ...engine.saveGroupsConfig(structured), violations: engine.linkViolations() });
-      }
-      if (route === "POST /api/folder/group") {
-        const { folder, group, clearOverrides } = await readBody(req);
-        if (!folder) return json(res, 400, { error: "folder is required" });
-        return json(res, 200, engine.setFolderGroup(folder, group ?? "", { clearOverrides: !!clearOverrides }));
-      }
-      if (route === "POST /api/note/group") {
-        const { path: notePath, group } = await readBody(req);
-        if (!notePath) return json(res, 400, { error: "path is required" });
-        return json(res, 200, engine.setGroup(notePath, group ?? ""));
-      }
-      if (route === "POST /api/note/save") {
-        const { path: notePath, content } = await readBody(req);
-        if (!notePath || content === undefined) return json(res, 400, { error: "path and content are required" });
-        return json(res, 200, engine.saveNote(notePath, content));
-      }
-      if (route === "POST /api/tags") {
-        const { path: notePath, tags } = await readBody(req);
-        if (!notePath || !Array.isArray(tags)) return json(res, 400, { error: "path and tags (array) are required" });
-        return json(res, 200, engine.setTags(notePath, tags));
-      }
-      if (route === "POST /api/link") {
-        const { source, target } = await readBody(req);
-        if (!source || !target) return json(res, 400, { error: "source and target are required" });
-        return json(res, 200, engine.linkNotes(source, target));
-      }
-      if (route === "POST /api/autolink") {
-        const { path: notePath } = await readBody(req);
-        if (!notePath) return json(res, 400, { error: "path is required" });
-        return json(res, 200, engine.autolinkNote(notePath));
-      }
-      const approvalAction = url.pathname.match(/^\/api\/approvals\/(\d+)\/(approve|discard|update)$/);
-      if (req.method === "POST" && approvalAction) {
-        const id = Number(approvalAction[1]);
-        if (approvalAction[2] === "update") {
+        return json(res, 200, action === "approve" ? engine.approveMany(ids) : engine.discardMany(ids));
+      },
+      async APPROVAL_ACTION(matched) {
+        const id = Number(matched.params.id);
+        if (matched.params.action === "update") {
           const { content } = await readBody(req);
           if (!content) return json(res, 400, { error: "content is required" });
           return json(res, 200, engine.updateApproval(id, content));
         }
-        const result = approvalAction[2] === "approve" ? engine.approve(id) : engine.discard(id);
-        return json(res, 200, result);
+        return json(res, 200, matched.params.action === "approve" ? engine.approve(id) : engine.discard(id));
+      },
+      async EDIT() {
+        const { path: notePath, instruction, allowPrivate } = await readBody(req);
+        if (!notePath || !instruction) return json(res, 400, { error: "path and instruction are required" });
+        try { return json(res, 200, await engine.editNote(notePath, instruction, { allowPrivate: !!allowPrivate })); }
+        catch (err) {
+          if (err.code !== "AI_CONSENT_REQUIRED") throw err;
+          return json(res, 403, { error: err.message, code: err.code, path: notePath, group: err.group });
+        }
+      },
+      GROUPS_GET() { return json(res, 200, { ...engine.getGroups(), violations: engine.linkViolations() }); },
+      async GROUPS_POST() {
+        const { content } = await readBody(req);
+        if (typeof content !== "string") return json(res, 400, { error: "content (string) is required" });
+        return json(res, 200, { ...engine.saveGroups(content), violations: engine.linkViolations() });
+      },
+      async GROUPS_CONFIG() {
+        const structured = await readBody(req);
+        return json(res, 200, { ...engine.saveGroupsConfig(structured), violations: engine.linkViolations() });
+      },
+      async FOLDER_GROUP() {
+        const { folder, group, clearOverrides } = await readBody(req);
+        if (!folder) return json(res, 400, { error: "folder is required" });
+        return json(res, 200, engine.setFolderGroup(folder, group ?? "", { clearOverrides: !!clearOverrides }));
+      },
+      async NOTE_GROUP() {
+        const { path: notePath, group } = await readBody(req);
+        if (!notePath) return json(res, 400, { error: "path is required" });
+        return json(res, 200, engine.setGroup(notePath, group ?? ""));
+      },
+      async NOTE_STATUS() {
+        const { path: notePath, status } = await readBody(req);
+        if (!notePath || !status) return json(res, 400, { error: "path and status are required" });
+        try { return json(res, 200, engine.setNoteStatus(notePath, status)); }
+        catch (err) { return json(res, 400, { error: err.message }); }
+      },
+      async NOTE_SAVE() {
+        const { path: notePath, content } = await readBody(req);
+        if (!notePath || content === undefined) return json(res, 400, { error: "path and content are required" });
+        return json(res, 200, engine.saveNote(notePath, content));
+      },
+      async TAGS() {
+        const { path: notePath, tags } = await readBody(req);
+        if (!notePath || !Array.isArray(tags)) return json(res, 400, { error: "path and tags (array) are required" });
+        return json(res, 200, engine.setTags(notePath, tags));
+      },
+      async LINK() {
+        const { source, target } = await readBody(req);
+        if (!source || !target) return json(res, 400, { error: "source and target are required" });
+        return json(res, 200, engine.linkNotes(source, target));
+      },
+      async AUTOLINK() {
+        const { path: notePath } = await readBody(req);
+        if (!notePath) return json(res, 400, { error: "path is required" });
+        return json(res, 200, engine.autolinkNote(notePath));
+      },
+      TRASH() { return json(res, 200, { items: engine.listTrash() }); },
+      MCP() { return mcpHandler(req, res, url); },
+    };
+
+    try {
+      if (req.method === "OPTIONS") return json(res, 204, {});
+
+      // Match route against contract → dispatch to handler
+      const matched = matchRoute(req.method, url.pathname);
+      if (matched) {
+        const handler = H[matched.key];
+        if (handler) {
+          const ret = await handler(matched);
+          if (ret !== undefined) return ret;
+          return; // SSE handler already sent headers
+        }
       }
 
-      // Static interface files, so the UI can be developed in a plain browser
-      // tab before any Tauri packaging (plan Section 5, Phase 2).
+      // Static interface files
       if (req.method === "GET" && fs.existsSync(INTERFACE_DIR)) {
         const rel = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
         const abs = path.join(INTERFACE_DIR, rel);
@@ -305,8 +273,6 @@ export function startServer(vaultPath, { port = 7440, host = "127.0.0.1" } = {})
       }
       return json(res, 404, { error: `No route: ${route}` });
     } catch (err) {
-      // Defensive: an SSE response has already sent its 200 headers and
-      // cannot receive an error frame — just drop the error in that case.
       if (!res.headersSent) return json(res, 500, { error: err.message });
     }
   });

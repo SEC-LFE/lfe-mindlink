@@ -329,6 +329,13 @@
   .tree-row.none{ cursor: default; color: var(--text-faint); }
   .tree-row.none:hover{ background: none; color: var(--text-faint); }
 
+  /* trashed notes: dashed amber */
+  .tree-row.note.trashed{ border: 1px dashed var(--warn); color: var(--warn-dim); }
+  .tree-row.note.trashed .name{ color: var(--warn); }
+  .note-row.trashed{ border: 1px dashed var(--warn); padding: 6px 8px; border-radius: 6px; margin-bottom: 2px; }
+  .note-row.trashed:hover{ background: color-mix(in srgb, var(--warn) 10%, transparent); }
+  .exp-label.trash-active{ color: var(--warn); }
+
   /* search results inside explorer */
   .note-row{
     padding: 6px 8px;
@@ -1711,8 +1718,9 @@
         <div id="expTree" role="tree" aria-label="Notes by folder"></div>
         <div class="exp-label" id="expTagsLabel">tags</div>
         <div id="expTags"></div>
+        <div class="exp-label" id="expTrashLabel" tabindex="0" role="button" aria-label="Show trashed notes">trash</div>
+        <div id="expTrash" style="display:none;"></div>
         <div class="exp-label" id="expGroupsLabel">groups</div>
-        <div id="expGroups"></div>
       </div>
     </div>
   </nav>
@@ -2381,6 +2389,55 @@ async function runSearch(query) {
     results.appendChild(none);
   }
 }
+
+/** Show trashed notes from the engine in the explorer trash section. */
+async function showTrash() {
+  const trash = $("expTrash");
+  const label = $("expTrashLabel");
+  const browse = $("expBrowse");
+  // Toggle: if trash view is visible, hide it
+  if (trash.style.display !== "none") {
+    trash.style.display = "none";
+    browse.style.display = "";
+    label.classList.remove("trash-active");
+    return;
+  }
+  label.classList.add("trash-active");
+  trash.style.display = "";
+  trash.innerHTML = `<div class="exp-label">trash</div>`;
+  try {
+    const resp = await api("/api/trash");
+    const items = resp.items ?? [];
+    if (!items.length) {
+      trash.innerHTML += `<div class="note-row none">trash is empty</div>`;
+      return;
+    }
+    for (const n of items) {
+      const row = document.createElement("div");
+      row.className = "note-row";
+      row.innerHTML = `${escHtml(n.path)}<div class="tags">${n.tags.map((t) => "#" + escHtml(t)).join(" ") || "&nbsp;"}</div>`;
+      const restoreBtn = document.createElement("button");
+      restoreBtn.className = "ub subtle";
+      restoreBtn.textContent = "restore";
+      restoreBtn.style.marginLeft = "auto";
+      restoreBtn.style.flexShrink = "0";
+      act(restoreBtn, async (e) => {
+        e.stopPropagation();
+        await api("/api/note/status", { path: n.path, status: "active" });
+        showTrash(); // re-render the trash list
+        await refresh();
+      });
+      row.style.display = "flex";
+      row.style.alignItems = "center";
+      row.style.gap = "8px";
+      row.appendChild(restoreBtn);
+      act(row, () => { openNote(n.path); switchStage("reader"); });
+      trash.appendChild(row);
+    }
+  } catch (err) {
+    trash.innerHTML += `<div class="note-row none">failed to load trash: ${err.message}</div>`;
+  }
+}
 {
   let timer = null;
   $("expSearch").addEventListener("input", () => {
@@ -2395,6 +2452,8 @@ async function runSearch(query) {
     }
   });
 }
+  $("expTrashLabel").addEventListener("click", () => showTrash());
+  $("expTrashLabel").addEventListener("keydown", (e) => { if (e.key === "Enter") showTrash(); });
 
 // ------------------------------------------------------------- stage tabs
 const STAGE_TABS = { graph: "stGraph", reader: "stReader", settings: "stSettings" };
@@ -3964,25 +4023,40 @@ async function renderSettings() {
 
   const rootsGroup = document.createElement("div");
   rootsGroup.className = "settings-group";
-  const rootRow = (key, label) => {
-    const isActive = settings.vault === roots[key];
-    return `
-      <div class="root-tag">${label}${isActive ? ' <span class="on">● active</span>' : ""}</div>
-      <input type="text" id="root_${key}" aria-label="${label}" value="${escHtml(roots[key])}">
-      <button id="use_${key}" ${isActive ? "disabled" : ""}>${isActive ? "Active" : "Use this root"}</button>`;
-  };
+  const isDeviceRoot = settings.vault === roots.device;
   rootsGroup.innerHTML = `
-    <div class="sg-label">vault roots</div>
-    ${rootRow("device", "1 · device root")}
-    ${rootRow("vault", "2 · personal vault")}
-    <div class="sg-note">the personal vault lives inside the device root — switch to the device root for one combined graph, where ⛓ link connects notes from both. Roots must be existing folders; switching lasts until the engine restarts.</div>`;
-  const useRoot = async (key) => {
-    const input = rootsGroup.querySelector(`#root_${key}`);
-    const btn = rootsGroup.querySelector(`#use_${key}`);
-    const p = input.value.trim();
-    if (!p) return;
-    localStorage.setItem(`vm-root-${key === "device" ? "device" : "vault"}`, p);
-    btn.textContent = "switching…";
+    <div class="sg-label">vault</div>
+    <div class="button-row">
+      <button class="primary" id="useDevice">${isDeviceRoot ? "● device root" : "Use device root"}</button>
+      <button class="primary" id="useVault">${isDeviceRoot ? "Use personal vault" : "● personal vault"}</button>
+    </div>
+    <div class="sg-note">device root = one combined graph; personal vault = a subfolder inside it. Switching lasts until the engine restarts.</div>
+    <div class="root-edit">
+      <button id="editRoots" class="secondary">Change paths</button>
+      <div id="rootEditForm" class="hidden">
+        <div class="field">
+          <label for="root_device">device root</label>
+          <input type="text" id="root_device" value="${escHtml(roots.device)}">
+        </div>
+        <div class="field">
+          <label for="root_vault">personal vault</label>
+          <input type="text" id="root_vault" value="${escHtml(roots.vault)}">
+        </div>
+        <button id="saveRoots" class="secondary">Save paths</button>
+      </div>
+    </div>`;
+
+  const setRoot = async (p) => {
+    const deviceBtn = rootsGroup.querySelector("#useDevice");
+    const vaultBtn = rootsGroup.querySelector("#useVault");
+    deviceBtn.textContent = "Use device root";
+    vaultBtn.textContent = "Use personal vault";
+    deviceBtn.disabled = true;
+    vaultBtn.disabled = true;
+    const loadingBtn = document.createElement("button");
+    loadingBtn.className = "primary";
+    loadingBtn.textContent = "switching…";
+    rootsGroup.querySelector(".button-row").insertBefore(loadingBtn, deviceBtn);
     try {
       const r = await api("/api/vault", {
         method: "POST",
@@ -3992,18 +4066,48 @@ async function renderSettings() {
       clearPersistedPositions();
       state.selected = null;
       state.expOpen = null;
-      lastRefreshSig = "";
       $("topPath").innerHTML = `~/vault/`;
-      addMsg("assistant", `Switched to ${key === "device" ? "device root" : "personal vault"}: ${r.vault}`);
+      addMsg("assistant", `Switched root: ${r.vault}`);
       await refresh();
       renderSettings();
     } catch (err) {
-      btn.textContent = "Use this root";
       addMsg("assistant", "Couldn't switch root: " + err.message, true);
+    } finally {
+      loadingBtn.remove();
+      deviceBtn.disabled = false;
+      vaultBtn.disabled = false;
     }
   };
-  rootsGroup.querySelector("#use_device").addEventListener("click", () => useRoot("device"));
-  rootsGroup.querySelector("#use_vault").addEventListener("click", () => useRoot("vault"));
+
+  rootsGroup.querySelector("#useDevice").addEventListener("click", async () => {
+    await setRoot(roots.device);
+    rootsGroup.querySelector("#useDevice").textContent = "● device root";
+    rootsGroup.querySelector("#useVault").textContent = "Use personal vault";
+  });
+  rootsGroup.querySelector("#useVault").addEventListener("click", async () => {
+    await setRoot(roots.vault);
+    rootsGroup.querySelector("#useDevice").textContent = "Use device root";
+    rootsGroup.querySelector("#useVault").textContent = "● personal vault";
+  });
+
+  const editForm = rootsGroup.querySelector("#rootEditForm");
+  rootsGroup.querySelector("#editRoots").addEventListener("click", () => {
+    const visible = editForm.classList.toggle("hidden") === false;
+    rootsGroup.querySelector("#editRoots").textContent = visible ? "Hide paths" : "Change paths";
+  });
+  rootsGroup.querySelector("#saveRoots").addEventListener("click", async () => {
+    const deviceInput = rootsGroup.querySelector("#root_device");
+    const vaultInput = rootsGroup.querySelector("#root_vault");
+    const device = deviceInput.value.trim();
+    const vault = vaultInput.value.trim();
+    if (!device || !vault) return;
+    localStorage.setItem("vm-root-device", device);
+    localStorage.setItem("vm-root-vault", vault);
+    roots.device = device;
+    roots.vault = vault;
+    addMsg("assistant", `Saved paths: device=${device}; vault=${vault}`);
+  });
+
   body.appendChild(rootsGroup);
 
   // status-bar root chip mirrors the active root

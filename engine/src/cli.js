@@ -372,6 +372,66 @@ program
   );
 
 program
+  .command("trash")
+  .description("Move a note to trash (soft-delete, restorable)")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .argument("<notePath>", "vault-relative path, e.g. Projects/finance-app.md")
+  .action(
+    withEngine(async (engine, notePath) => {
+      const r = engine.setNoteStatus(notePath, "trashed");
+      console.log(`Trashed ${r.path}`);
+    })
+  );
+
+program
+  .command("archive")
+  .description("Archive a note (hidden from graph/search by default, restorable)")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .argument("<notePath>", "vault-relative path, e.g. Projects/finance-app.md")
+  .action(
+    withEngine(async (engine, notePath) => {
+      const r = engine.setNoteStatus(notePath, "archived");
+      console.log(`Archived ${r.path}`);
+    })
+  );
+
+program
+  .command("restore")
+  .description("Restore a trashed or archived note back to active status")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .argument("<notePath>", "vault-relative path, e.g. Projects/finance-app.md")
+  .action(
+    withEngine(async (engine, notePath) => {
+      const r = engine.setNoteStatus(notePath, "active");
+      console.log(`Restored ${r.path}`);
+    })
+  );
+
+program
+  .command("trash-list")
+  .description("List trashed notes")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .action(
+    withEngine(async (engine) => {
+      const items = engine.listTrash();
+      if (!items.length) { console.log("Trash is empty."); return; }
+      console.log(`Trash (${items.length}):`);
+      for (const n of items) console.log(`  ${n.path}  [${n.group}]`);
+    })
+  );
+
+program
+  .command("empty-trash")
+  .description("Permanently delete all trashed notes from disk (irreversible)")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .action(
+    withEngine(async (engine) => {
+      const { removed } = engine.emptyTrash();
+      console.log(`Empty trash: removed ${removed} note(s) permanently.`);
+    })
+  );
+
+program
   .command("link")
   .description("Manually link two EXISTING notes both ways (applies immediately, no approval)")
   .argument("<vaultPath>", "path to your Obsidian vault")

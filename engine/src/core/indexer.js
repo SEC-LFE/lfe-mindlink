@@ -317,25 +317,37 @@ export class Indexer {
     return { changed, entries: entries.length };
   }
 
-  listNotes() {
-    // Issue #18 / #25: listNotes is the read-model the graph endpoint returns
-    // on every poll; cache it and invalidate only at sync (#reconcile clears
-    // this._notesCache) or when a caller mutates the index outside sync()
-    // (e.g. approve() writes a row directly). Behaviour/JSON is unchanged.
-    if (this._notesCache) return this._notesCache;
+  /**
+   * List notes from the index, optionally filtered by status.
+   * @param {object} [opts]
+   * @param {string} [opts.status] - 'active' (default), 'archived', 'trashed', or omit for all
+   */
+  listNotes({ status } = {}) {
+    // Cache only the default active filter
+    if (status === undefined || status === 'active') {
+      if (this._notesCache) return this._notesCache;
+    }
+    const where = status ? "WHERE n.status = ?" : "";
     const rows = this.db
       .prepare(
-        `SELECT n.id, n.path, n.title, COALESCE(n.grp, 'public') AS grp,
+        `SELECT n.id, n.path, n.title, n.status, COALESCE(n.grp, 'public') AS grp,
                 COALESCE(GROUP_CONCAT(t.name, ','), '') AS tags
            FROM notes n
            LEFT JOIN note_tags nt ON nt.note_id = n.id
            LEFT JOIN tags t ON t.id = nt.tag_id
-          WHERE n.status = 'active'
+          ${where}
           GROUP BY n.id ORDER BY n.path`
       )
-      .all();
-    this._notesCache = rows.map(({ grp, ...r }) => ({ ...r, group: grp, tags: r.tags ? r.tags.split(",") : [] }));
-    return this._notesCache;
+      .all(...(status ? [status] : []));
+    const result = rows.map(({ grp, ...r }) => ({
+      ...r,
+      group: grp,
+      tags: r.tags ? r.tags.split(",") : [],
+    }));
+    if (status === undefined || status === 'active') {
+      this._notesCache = result;
+    }
+    return result;
   }
 
   /** Drop cached read-model state. Call after any direct index mutation. */

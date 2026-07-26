@@ -26,6 +26,7 @@ import { loadSettings } from "./settings.js";
 import { isAiRestricted } from "./groups.js";
 import { readFileRaw } from "./vault/noteIO.js";
 import { Reset } from "./reset.js";
+import { Lifecycle } from "./lifecycle.js";
 
 export class Engine {
   /**
@@ -96,6 +97,7 @@ export class Engine {
     this.ingest = new Ingest(ctx);
     this.query = new Query(ctx);
     this.reset = new Reset(ctx);
+    this.lifecycle = new Lifecycle(ctx);
     this.notes = new NoteEdit(ctx);
     // Issue #18 / #27: expose the in-process event bus on the Engine itself
     // (the ctx facade already wires on/off/emit to this same emitter) so the
@@ -192,12 +194,13 @@ export class Engine {
   }
 
   // Issue #7: listNotes() is owned by the Indexer; Engine delegates to it.
-  listNotes() {
-    return this.indexer.listNotes();
+  listNotes(opts) {
+    return this.indexer.listNotes(opts);
   }
 
   // ---- Ingest: delegated to the Ingest controller (issue #8) ----
   addNote(description) { return this.ingest.addNote(description); }
+  createNotebook(topic) { return this.ingest.createNotebook(topic); }
   ingestFile(sourcePath) { return this.ingest.ingestFile(sourcePath); }
   ingestPath(sourcePath, opts) { return this.ingest.ingestPath(sourcePath, opts); }
   // ---- Approval queue: delegated to the ApprovalQueue controller (issue #8) ----
@@ -216,6 +219,10 @@ export class Engine {
   wipeEntireVault() { return this.reset.wipeEntireVault(); }
   // ---- Folder indexes: delegated to the FolderIndexer controller (issue #8) ----
   generateFolderIndexes() { return this.folders.generateFolderIndexes(); }
+  // ---- Lifecycle: delegated to the Lifecycle controller (issue #58) ----
+  setNoteStatus(path, status) { return this.lifecycle.setNoteStatus(path, status); }
+  listTrash() { return this.lifecycle.listTrash(); }
+  emptyTrash() { return this.lifecycle.emptyTrash(); }
   // ---------------------------------------------------------------- edit (immediate)
 
   /**
@@ -258,7 +265,13 @@ export class Engine {
   // ---------------------------------------------------------------- graph & chat
 
   /** Everything the interface's graph view needs, in one call. */
-  getGraph() { return this.query.getGraph(); }
+  getGraph(opts) { return this.query.getGraph(opts); }
+
+  /** Unlinked mentions from the query layer: existing note bodies that
+   *  contain [[wikilinks]] without a corresponding indexed edge. */
+  unlinkedMentions() {
+    return this.query.unlinkedMentions();
+  }
 
   /**
    * Natural-language entry point for the chat panel. Routes to the SAME
@@ -283,6 +296,10 @@ export class Engine {
       return { type: "reply", reply: stripFences(raw) };
     }
 
+    if (intent.action === "add" && intent.notebook) {
+      const notebook = await this.createNotebook(intent.notebook);
+      return { type: "notebook", notebook };
+    }
     if (intent.action === "add" && intent.description) {
       const item = await this.addNote(intent.description);
       return { type: "queued", item };
