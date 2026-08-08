@@ -19,6 +19,7 @@ import path from "node:path";
 import { Engine } from "./engine.js";
 import { draftNotePrompt } from "./prompts.js";
 import { matchRoute } from "../api-contract.js";
+import { fileURLToPath } from "node:url";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "mindlink-templates-"));
 const mkdir = (rel) => fs.mkdirSync(path.join(root, rel), { recursive: true });
@@ -224,6 +225,18 @@ engine.sync();
   assert.ok(bad.error, "unknown template returns MCP error");
   assert.match(bad.error.message, /No such template/, "error names the missing template");
   ok("MCP create_note with unknown template returns clear error");
+}
+
+// --- CLI registration (issue #63) ------------------------------------------
+{
+  const cliPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "cli.js");
+  const src = fs.readFileSync(cliPath, "utf-8");
+  assert.ok(src.includes('.command("templates")'), "templates command group registered");
+  assert.ok(src.includes('.command("list")'), "templates list registered");
+  assert.ok(src.includes('.command("show")'), "templates show registered");
+  assert.ok(src.includes("--template <name>"), "add accepts --template option");
+  assert.ok(src.includes('engine.addNote(description, { template: opts.template })'), "add passes template through");
+  ok("CLI registers templates list/show + add --template delegating to the Engine");
 }
 
 engine.close();

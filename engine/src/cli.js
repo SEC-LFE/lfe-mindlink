@@ -95,9 +95,10 @@ program
   .description("Describe a new concept; drafts a note and queues it for approval")
   .argument("<vaultPath>", "path to your Obsidian vault")
   .argument("<description>", "what to write about, in plain language")
+  .option("--template <name>", "structure template from .mindlink/templates/ to guide the draft (issue #63)")
   .action(
-    withEngine(async (engine, description) => {
-      const item = await engine.addNote(description);
+    withEngine(async (engine, description, opts) => {
+      const item = await engine.addNote(description, { template: opts.template });
       console.log(`--- DRAFT #${item.id} (queued for approval, nothing written yet) ---\n`);
       console.log(item.content);
       console.log(`--- proposed file:  ${item.path}`);
@@ -677,6 +678,49 @@ tasksCmd
         return;
       }
       console.log(`Toggled ${notePath}:${line} → ${checked ? "[x]" : "[ ]"}`);
+    })
+  );
+
+const templatesCmd = program
+  .command("templates")
+  .description("Manage structure templates in .mindlink/templates/ (used by 'mindlink add --template')");
+
+templatesCmd
+  .command("list")
+  .description("List available templates with descriptions")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .option("--json", "output as JSON")
+  .action(
+    withEngine(async (engine, opts) => {
+      const names = engine.listTemplates();
+      if (opts.json) {
+        const templates = names.map((name) => {
+          const t = engine.getTemplate(name);
+          return { name, description: t.frontmatter.title ?? name };
+        });
+        console.log(JSON.stringify({ templates }, null, 2));
+        return;
+      }
+      if (!names.length) {
+        console.log("No templates found. Create one in .mindlink/templates/ (e.g. .mindlink/templates/meeting.md).");
+        return;
+      }
+      for (const name of names) {
+        const t = engine.getTemplate(name);
+        console.log(`  ${name}${t.frontmatter.title ? `  — ${t.frontmatter.title}` : ""}`);
+      }
+    })
+  );
+
+templatesCmd
+  .command("show")
+  .description("Show a template's full content (frontmatter + body)")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .argument("<name>", "template name without .md")
+  .action(
+    withEngine(async (engine, name) => {
+      const t = engine.getTemplate(name); // throws with clear message if missing
+      console.log(t.content);
     })
   );
 
