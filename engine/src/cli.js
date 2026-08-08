@@ -724,4 +724,67 @@ templatesCmd
     })
   );
 
+const versionsCmd = program
+  .command("versions")
+  .description("Version history: list snapshots of a note, restore one");
+
+versionsCmd
+  .command("list")
+  .description("List versions of a note (newest first) with timestamp + source")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .argument("<notePath>", "vault-relative path, e.g. Concepts/idea.md")
+  .option("--json", "output as JSON")
+  .action(
+    withEngine(async (engine, notePath, opts) => {
+      const versions = engine.getNoteVersions(notePath, { limit: 100 });
+      if (opts.json) { console.log(JSON.stringify({ versions }, null, 2)); return; }
+      if (!versions.length) {
+        console.log(`No versions recorded for ${notePath} (snapshots start at the first edit).`);
+        return;
+      }
+      // Table format: id, created_at, source
+      const rows = versions.map((v) => [String(v.id), v.created_at, v.source]);
+      const widths = [0, 1, 2].map((i) => Math.max(...rows.map((r) => r[i].length), ["ID", "CREATED AT", "SOURCE"][i].length));
+      const pad = (s, w) => s.padEnd(w);
+      console.log(`  ${pad("ID", widths[0])}  ${pad("CREATED AT", widths[1])}  ${pad("SOURCE", widths[2])}`);
+      for (const r of rows) console.log(`  ${pad(r[0], widths[0])}  ${pad(r[1], widths[1])}  ${pad(r[2], widths[2])}`);
+      console.log(`\nRestore with: mindlink versions restore <vault> <id>`);
+    })
+  );
+
+versionsCmd
+  .command("restore")
+  .description("Restore a note from a version (snapshots current content first; asks for confirmation)")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .argument("<id>", "version id from 'mindlink versions list'")
+  .action(
+    withEngine(async (engine, id) => {
+      const version = engine.getNoteVersion(Number(id)); // throws clear error if unknown
+      console.log(`Version #${id}: ${version.path} (${version.source}, ${version.created_at})`);
+      console.log("--- content to restore ---");
+      console.log(version.content.slice(0, 500) + (version.content.length > 500 ? "\n… (truncated)" : ""));
+      // Confirmation prompt (no readline dependency — commander can't prompt;
+      // use process.stdin directly).
+      const ok = await confirm(`Restore this version over the current file? [y/N] `);
+      if (!ok) { console.log("Aborted — nothing changed."); return; }
+      const r = engine.restoreNoteVersion(Number(id));
+      console.log(`Restored ${r.path} to version #${id}.`);
+    })
+  );
+
+/**
+ * Ask a y/N confirmation on the terminal. True only for y/yes (case-insensitive).
+ * When stdin isn't a TTY (piped), it returns false — restore stays safe.
+ */
+function confirm(question) {
+  if (!process.stdin.isTTY) return Promise.resolve(false);
+  process.stdout.write(question);
+  return new Promise((resolve) => {
+    process.stdin.once("data", (buf) => {
+      const answer = buf.toString().trim().toLowerCase();
+      resolve(answer === "y" || answer === "yes");
+    });
+  });
+}
+
 program.parse();

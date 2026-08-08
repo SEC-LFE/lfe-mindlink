@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { Engine } from "./engine.js";
 import { matchRoute } from "../api-contract.js";
+import { fileURLToPath } from "node:url";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "mindlink-versions-"));
 const mkdir = (rel) => fs.mkdirSync(path.join(root, rel), { recursive: true });
@@ -134,6 +135,51 @@ engine.sync();
   const appr = matchRoute("POST", "/api/approvals/7/approve");
   assert.ok(appr && appr.params.id === "7", "approval route params intact");
   ok("API contract routes for version list/get/restore");
+}
+
+// --- CLI registration (issue #62) -----------------------------------------
+{
+  const cliPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "cli.js");
+  const src = fs.readFileSync(cliPath, "utf-8");
+  assert.ok(src.includes('.command("versions")'), "versions command group registered");
+  assert.ok(src.includes('.command("list")'), "versions list registered");
+  assert.ok(src.includes('.command("restore")'), "versions restore registered");
+  assert.ok(src.includes("engine.getNoteVersions"), "list delegates to engine.getNoteVersions");
+  assert.ok(src.includes("engine.restoreNoteVersion"), "restore delegates to engine.restoreNoteVersion");
+  assert.ok(src.includes("function confirm("), "restore confirmation prompt exists");
+  ok("CLI registers versions list + restore with confirmation");
+
+  // MCP tools: list_versions + restore_version.
+  const { createMcpHandler } = await import("../mcp.js");
+  const handler = createMcpHandler(engine);
+  const call = async (body) => {
+    let out = null;
+    await handler(
+      { [Symbol.asyncIterator]: async function* () { yield Buffer.from(JSON.stringify(body)); } },
+      { writeHead(code) { this.code = code; }, end(b) { out = b; } },
+      null
+    );
+    return JSON.parse(out);
+  };
+  const listResp = await call({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+  const toolNames = listResp.result.tools.map((t) => t.name);
+  assert.ok(toolNames.includes("list_versions"), "list_versions tool present");
+  assert.ok(toolNames.includes("restore_version"), "restore_version tool present");
+
+  // Live round-trip: make a fresh edit, list versions via MCP, restore the
+  // pre-edit version (newest snapshot = the content overwritten by the edit).
+  engine.saveNote("Concepts/alice.md", "# A\n\nRound-trip edit.\n");
+  const listed = await call({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_versions", arguments: { path: "Concepts/alice.md" } } });
+  assert.ok(listed.result && listed.result.length > 0, "list_versions returns rows");
+  assert.equal(listed.result[0].source, "manual", "list_versions source label");
+  const target = listed.result[0]; // newest = the pre-round-trip content
+  const expected = engine.getNoteVersion(target.id).content;
+  const restored = await call({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "restore_version", arguments: { id: target.id } } });
+  assert.ok(restored.result && restored.result.restored === true, "restore_version succeeds");
+  assert.equal(fs.readFileSync(path.join(root, "Concepts/alice.md"), "utf-8"), expected, "file matches the restored version's content");
+  const bad = await call({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "restore_version", arguments: { id: 999999 } } });
+  assert.ok(bad.error && /No such version/.test(bad.error.message), "restore_version unknown id -> clear error");
+  ok("MCP list_versions + restore_version round-trip works");
 }
 
 engine.close();

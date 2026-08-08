@@ -183,6 +183,27 @@ export function createMcpHandler(engine) {
       description: "List available structure templates from .mindlink/templates/ (names + parsed frontmatter descriptions)",
       inputSchema: { type: "object", properties: {} },
     },
+    {
+      name: "list_versions",
+      description: "List version snapshots of a note (newest first, with timestamps and source)",
+      inputSchema: {
+        type: "object",
+        properties: {
+          path: stringParam("Vault-relative note path"),
+        },
+      },
+    },
+    {
+      name: "restore_version",
+      description: "Restore a note from a version snapshot (current content is snapshotted first, so the restore is reversible)",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "Version id from list_versions" },
+        },
+        required: ["id"],
+      },
+    },
   ];
 
   /** Dispatch a tool call to the engine. */
@@ -229,6 +250,22 @@ export function createMcpHandler(engine) {
             return { name, description: t.frontmatter.title ?? name };
           });
           return ok(null, templates);
+        } catch (e) {
+          return err(null, E.INTERNAL, e.message);
+        }
+      }
+      case "list_versions": {
+        if (!args?.path) return err(null, E.TOOL_ARGS, "path is required");
+        try {
+          return ok(null, engine.getNoteVersions(args.path));
+        } catch (e) {
+          return err(null, E.INTERNAL, e.message);
+        }
+      }
+      case "restore_version": {
+        if (args?.id === undefined) return err(null, E.TOOL_ARGS, "id is required");
+        try {
+          return ok(null, engine.restoreNoteVersion(Number(args.id)));
         } catch (e) {
           return err(null, E.INTERNAL, e.message);
         }
