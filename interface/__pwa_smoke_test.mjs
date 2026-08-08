@@ -143,8 +143,8 @@ try {
   assert.equal(boot.title, "LFE Mindlink", "boot: page title");
   assert.equal(boot.hasApp, true, "boot: .app shell rendered");
   assert.equal(boot.active, "activated", "boot: SW activated");
-  assert.ok(boot.caches.includes("mindlink-v2"), `boot: versioned cache present (${boot.caches})`);
-  for (const need of ["/index.html", "/mindlink-ui.js", "/app.js", "/manifest.json", "/icons/icon-192.png", "/lib/katex/katex.min.js", "/lib/katex/katex.min.css"]) {
+  assert.ok(boot.caches.includes("mindlink-v3"), `boot: versioned cache present (${boot.caches})`);
+  for (const need of ["/index.html", "/mindlink-ui.js", "/app.js", "/manifest.json", "/icons/icon-192.png", "/lib/katex/katex.min.js", "/lib/katex/katex.min.css", "/lib/mermaid/mermaid.min.js"]) {
     assert.ok(boot.cached.includes(need), `boot: precached ${need}`);
   }
 

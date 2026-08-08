@@ -220,7 +220,14 @@
       if (line.startsWith("```")) {
         if (inList) { html += "</ul>"; inList = false; }
         inCode = !inCode;
-        html += inCode ? "<pre>" : "</pre>";
+        // Issue #48: preserve the fence language so the reader can post-process
+        // ```mermaid blocks. Plain ``` output is unchanged (byte-for-byte parity).
+        if (inCode) {
+          const lang = line.slice(3).trim();
+          html += lang ? `<pre data-lang="${lang}">` : "<pre>";
+        } else {
+          html += "</pre>";
+        }
         continue;
       }
       if (inCode) { html += line + "\n"; continue; }

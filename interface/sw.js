@@ -4,7 +4,7 @@
 // shell as the offline fallback UI (the page's own offline banner shows).
 "use strict";
 
-const VERSION = "mindlink-v2";
+const VERSION = "mindlink-v3";
 const SHELL = [
   "./",
   "./index.html",
@@ -30,7 +30,8 @@ const SHELL = [
   "./lib/katex/fonts/KaTeX_Size1-Regular.woff2",
   "./lib/katex/fonts/KaTeX_Size2-Regular.woff2",
   "./lib/katex/fonts/KaTeX_Size3-Regular.woff2",
-  "./lib/katex/fonts/KaTeX_Size4-Regular.woff2"
+  "./lib/katex/fonts/KaTeX_Size4-Regular.woff2",
+  "./lib/mermaid/mermaid.min.js"
 ];
 
 self.addEventListener("install", (event) => {

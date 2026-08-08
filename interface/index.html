@@ -914,6 +914,26 @@
   }
   .md code{ padding: 1px 5px; }
   .md pre{ padding: 10px 12px; overflow-x: auto; border: 1px solid var(--border-soft); }
+  /* Mermaid (issue #48): rendered diagrams scroll horizontally instead of
+     squishing; labels inherit the current ink/accent palette. */
+  .md .mermaid{
+    margin: 10px 0;
+    overflow-x: auto;
+    background: var(--panel-raised);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    padding: 12px;
+    text-align: center;
+    line-height: 1.35;
+  }
+  .md .mermaid svg{ max-width: 100%; height: auto; }
+  .md .mermaid .node rect,
+  .md .mermaid .node circle,
+  .md .mermaid .node polygon,
+  .md .mermaid .node path{ stroke: var(--accent-dim); }
+  .md .mermaid .node .label{ color: var(--text); }
+  .md .mermaid .edgePath .path{ stroke: var(--text-dim); }
+  .md .mermaid .edgeLabel{ color: var(--text-dim); background: var(--panel-raised); }
   .md .wl{
     color: var(--accent);
     cursor: pointer;
@@ -1896,6 +1916,8 @@
 <!-- KaTeX (issue #55): auto-render post-processes rendered note bodies. -->
 <script defer src="lib/katex/katex.min.js"></script>
 <script defer src="lib/katex/auto-render.min.js"></script>
+<!-- Mermaid (issue #48): bundled locally; fenced ```mermaid blocks render to SVG. -->
+<script defer src="lib/mermaid/mermaid.min.js"></script>
 <script type="module">
 import {
   $, escHtml, act, state, api, showHidden,
@@ -4707,6 +4729,52 @@ function renderMath(container) {
   }
 }
 
+// Mermaid (issue #48): post-process a rendered .md container, converting
+// ```mermaid fenced blocks (mdToHtml emits <pre data-lang="mermaid">) into
+// inline SVGs. Only the full reader gets diagrams — excerpts stay raw.
+// Falls back to the raw source <pre> while the bundle loads or on render
+// failure. Theme maps onto the interface: paper -> "neutral", dark/deep -> "dark".
+function renderMermaid(container) {
+  if (!container || typeof window.mermaid?.render !== "function") return;
+  const blocks = [...container.querySelectorAll('pre[data-lang="mermaid"]')];
+  if (!blocks.length) return;
+  try {
+    window.mermaid.initialize({
+      startOnLoad: false,
+      theme: document.body.classList.contains("theme-light") ? "neutral" : "dark",
+      themeVariables: {
+        background: document.body.classList.contains("theme-light") ? "transparent" : "#0C1119",
+        primaryColor: document.body.classList.contains("theme-light") ? "#F2F2F0" : "#131B28",
+        fontSize: "14px",
+      },
+      securityLevel: "loose",
+      fontFamily: "Inter, 'JetBrains Mono', sans-serif",
+    });
+    let seq = 0;
+    for (const pre of blocks) {
+      const src = pre.textContent;
+      const wrap = document.createElement("div");
+      wrap.className = "mermaid";
+      pre.replaceWith(wrap);
+      window.mermaid
+        .render(`mmd-${Date.now()}-${seq++}`, src)
+        .then(({ svg }) => {
+          wrap.innerHTML = svg;
+          const s = wrap.querySelector("svg");
+          if (s) s.setAttribute("max-width", "100%");
+        })
+        .catch(() => {
+          // Render failure: restore the raw fenced source as plain code.
+          const fb = document.createElement("pre");
+          fb.textContent = src;
+          wrap.replaceWith(fb);
+        });
+    }
+  } catch {
+    // initialize/render threw synchronously — raw source stays as-is.
+  }
+}
+
 function renderNote({ relPath, content, note, error }) {
   switchStage("reader");
   $("readerEmpty").style.display = "none";
@@ -4772,6 +4840,7 @@ function renderNote({ relPath, content, note, error }) {
   }
   body.innerHTML = `<div class="md">${mdToHtml(content)}</div>`;
   renderMath(body.querySelector(".md"));
+  renderMermaid(body.querySelector(".md"));
   body.querySelector(".md").prepend(noteTagsEditor(relPath, note?.tags ?? [], note?.group));
   body.appendChild(backlinksBlock(relPath));
   body.appendChild(outlineBlock());
