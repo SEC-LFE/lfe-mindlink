@@ -68,6 +68,8 @@ export class NoteEdit {
       const after = stripFences(raw);
       if (!after.trim()) throw new Error("Adapter returned empty content; edit aborted, file untouched");
       if (after.trim() === before.trim()) return { path: relPath, before, after: before, changed: false };
+      // Issue #57: snapshot the pre-edit content so the edit is reversible.
+      this.ctx.versions?.snapshot(relPath, "ai-edit");
       writeNoteFile(this.vaultPath, relPath, after);
       return { path: relPath, before, after, changed: true };
     });
@@ -85,6 +87,8 @@ export class NoteEdit {
     const before = readFileRaw(this.vaultPath, relPath);
     if (content.trim() === before.trim()) return { path: relPath, changed: false };
     return mutateExisting(this.ctx, relPath, () => {
+      // Issue #57: snapshot the pre-save content so the manual edit is reversible.
+      this.ctx.versions?.snapshot(relPath, "manual");
       writeNoteFile(this.vaultPath, relPath, content);
       return { path: relPath, changed: true };
     });

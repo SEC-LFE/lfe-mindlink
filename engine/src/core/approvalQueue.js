@@ -125,6 +125,9 @@ export class ApprovalQueue {
           this.db
             .prepare("INSERT OR IGNORE INTO links (source_note_id, target_note_id, created_at) VALUES (?, ?, ?)")
             .run(targetId, noteId, now());
+          // Issue #57: the backlink rewrite is a content modification of the
+          // target — snapshot it first so the change is reversible.
+          this.ctx.versions?.snapshot(target, "approve");
           this.appendBacklink(target, row.proposed_path);
         }
       }

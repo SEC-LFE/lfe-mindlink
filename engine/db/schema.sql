@@ -49,11 +49,18 @@ CREATE TABLE IF NOT EXISTS approval_queue (
   status TEXT NOT NULL DEFAULT 'pending' -- 'pending' | 'approved' | 'edited' | 'discarded'
 );
 
+-- Version history: snapshots of note content taken before each modification
+-- (issue #57). Capped at 100 rows per note by the Versions controller.
+CREATE TABLE IF NOT EXISTS note_versions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  content TEXT NOT NULL,
+  source TEXT NOT NULL,               -- 'manual' | 'ai-edit' | 'approve' | 'sync' | 'restore'
+  created_at TEXT NOT NULL            -- ISO 8601
+);
+
 CREATE INDEX IF NOT EXISTS idx_notes_status ON notes(status);
 CREATE INDEX IF NOT EXISTS idx_links_source ON links(source_note_id);
 CREATE INDEX IF NOT EXISTS idx_links_target ON links(target_note_id);
 CREATE INDEX IF NOT EXISTS idx_approval_status ON approval_queue(status);
-CREATE INDEX IF NOT EXISTS idx_notes_status ON notes(status);
-CREATE INDEX IF NOT EXISTS idx_links_source ON links(source_note_id);
-CREATE INDEX IF NOT EXISTS idx_links_target ON links(target_note_id);
-CREATE INDEX IF NOT EXISTS idx_approval_status ON approval_queue(status);
+CREATE INDEX IF NOT EXISTS idx_note_versions_note ON note_versions(note_id, id DESC);

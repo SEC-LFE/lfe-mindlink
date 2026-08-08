@@ -67,6 +67,13 @@ export const API_ROUTES = {
   LINK:            { method: "POST", path: "/api/link",       desc: "Create manual link between two notes",              params: ["source", "target"] },
   AUTOLINK:        { method: "POST", path: "/api/autolink",   desc: "Auto-link wikilinks in an existing note body",      params: ["path"] },
 
+  // ── Version history (issue #57): snapshots of existing-note content ────
+  VERSIONS:        { method: "GET",  path: "/api/note/versions", desc: "List versions for a note",                       params: ["path"] },
+  VERSION_GET:     { method: "GET",  path: "/api/note/versions/:id", pattern: "^/api/note/versions/(?<id>\\d+)$",
+                     desc: "Full content of one version" },
+  VERSION_RESTORE: { method: "POST", path: "/api/note/versions/:id/restore", pattern: "^/api/note/versions/(?<id>\\d+)/restore$",
+                     desc: "Restore a note from a version (snapshots current first)" },
+
   // ── Templates (issue #47): structure guidance for AI drafting ──────────
   TEMPLATES:       { method: "GET",  path: "/api/templates", desc: "List template names in .mindlink/templates" },
   TEMPLATE_GET:    { method: "GET",  path: "/api/templates/:name", pattern: "^/api/templates/(?<name>[^/]+)$",

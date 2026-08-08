@@ -30,6 +30,7 @@ import { Watcher } from "./watcher.js";
 import { Lifecycle } from "./lifecycle.js";
 import { Tasks } from "./tasks.js";
 import { Templates } from "./templates.js";
+import { Versions } from "./versions.js";
 
 export class Engine {
   /**
@@ -77,6 +78,7 @@ export class Engine {
       get engine() { return engine; },
       get approvals() { return engine.approvals; },
       get templates() { return engine.templates; },
+      get versions() { return engine.versions; },
       adapter: () => engine.adapter(),
       ensureEmbeddings: () => engine.ensureEmbeddings(),
       groupsConfig: () => engine.groupsConfig(),
@@ -105,6 +107,7 @@ export class Engine {
     this.tasks = new Tasks(ctx);
     this.notes = new NoteEdit(ctx);
     this.templates = new Templates(ctx);
+    this.versions = new Versions(ctx);
     // Issue #18 / #27: expose the in-process event bus on the Engine itself
     // (the ctx facade already wires on/off/emit to this same emitter) so the
     // HTTP bridge can subscribe to note-changed / approvals for SSE push.
@@ -220,6 +223,10 @@ export class Engine {
   getTemplate(name) { return this.templates.getTemplate(name); }
   createTemplate(name, content) { return this.templates.createTemplate(name, content); }
   deleteTemplate(name) { return this.templates.deleteTemplate(name); }
+  // ---- Version history: delegated to the Versions controller (issue #57) ----
+  getNoteVersions(path, opts) { return this.versions.listVersions(path, opts); }
+  getNoteVersion(id) { return this.versions.getVersion(id); }
+  restoreNoteVersion(id) { return this.versions.restoreVersion(id); }
   // ---- Approval queue: delegated to the ApprovalQueue controller (issue #8) ----
   listApprovals(status = "pending") { return this.approvals.listApprovals(status); }
   getApproval(id) { return this.approvals.getApproval(id); }
