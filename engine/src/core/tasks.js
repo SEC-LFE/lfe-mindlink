@@ -63,6 +63,9 @@ export class Tasks {
    * @returns {Array<{notePath, lineNumber, text, checked, metadata}>}
    */
   scanTasks(opts = {}) {
+    // Same convention as query.getGraph(): read-model queries self-sync so
+    // the CLI/API never sees a stale index.
+    this.ctx.sync();
     const status = opts.status ?? (opts.all ? undefined : "active");
     const notes = this.ctx.indexer.listNotes({ status });
     const tasks = [];

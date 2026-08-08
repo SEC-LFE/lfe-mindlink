@@ -229,6 +229,10 @@ export class Engine {
   approveMany(ids) { return this.approvals.approveMany(ids); }
   discardMany(ids) { return this.approvals.discardMany(ids); }
 
+  // ---- Tasks: delegated to the Tasks controller (issue #49) ----
+  scanTasks(opts) { return this.tasks.scanTasks(opts); }
+  toggleTask(notePath, lineNumber) { return this.tasks.toggleTask(notePath, lineNumber); }
+
   // ---- Reset: delegated to the Reset controller ----
   listResetCandidates() { return this.reset.listCandidates(); }
   resetGenerated(relPaths) { return this.reset.resetGenerated(relPaths); }

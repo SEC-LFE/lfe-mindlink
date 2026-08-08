@@ -630,4 +630,54 @@ function printDiff(before, after) {
   for (const line of b) if (!aSet.has(line)) console.log(`  + ${line}`);
 }
 
+const tasksCmd = program
+  .command("tasks")
+  .description("Scan notes for markdown checkbox tasks and toggle them (derived from file content, no schema)");
+
+tasksCmd
+  .command("list")
+  .description("List tasks extracted from checkboxes across active notes")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .option("--all", "scan archived/trashed notes too")
+  .option("--json", "output as JSON")
+  .action(
+    withEngine(async (engine, opts) => {
+      const tasks = engine.scanTasks({ all: opts.all });
+      if (opts.json) {
+        console.log(JSON.stringify({ tasks }, null, 2));
+        return;
+      }
+      if (!tasks.length) {
+        console.log("No tasks found.");
+        return;
+      }
+      console.log(`${tasks.length} task(s):`);
+      for (const t of tasks) {
+        const state = t.checked ? "[x]" : "[ ]";
+        const meta = [];
+        if (t.metadata.due) meta.push(`due:${t.metadata.due}`);
+        if (t.metadata.priority) meta.push(`${"!".repeat(t.metadata.priority)}`);
+        for (const c of t.metadata.contexts ?? []) meta.push(`@${c}`);
+        console.log(`  ${state} ${t.notePath}:${t.lineNumber}  ${t.text}${meta.length ? "  " + meta.join(" ") : ""}`);
+      }
+    })
+  );
+
+tasksCmd
+  .command("toggle")
+  .description("Toggle a checkbox task at the given line (immediate write)")
+  .argument("<vaultPath>", "path to your Obsidian vault")
+  .argument("<notePath>", "vault-relative path, e.g. AI/rag-pipelines.md")
+  .argument("<line>", "1-indexed line number of the checkbox")
+  .action(
+    withEngine(async (engine, notePath, line) => {
+      const { changed, checked } = engine.toggleTask(notePath, Number(line));
+      if (!changed) {
+        console.log(`Nothing changed at ${notePath}:${line}.`);
+        return;
+      }
+      console.log(`Toggled ${notePath}:${line} → ${checked ? "[x]" : "[ ]"}`);
+    })
+  );
+
 program.parse();

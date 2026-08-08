@@ -323,8 +323,10 @@ export class Indexer {
    * @param {string} [opts.status] - 'active' (default), 'archived', 'trashed', or omit for all
    */
   listNotes({ status } = {}) {
-    // Cache only the default active filter
-    if (status === undefined || status === 'active') {
+    // Cache only the explicit active filter. Omitting status means ALL
+    // notes (per the doc below) — a bare call must never serve the
+    // active-only cache, or scanTasks({all}) would miss archived/trashed.
+    if (status === 'active') {
       if (this._notesCache) return this._notesCache;
     }
     const where = status ? "WHERE n.status = ?" : "";
@@ -344,7 +346,7 @@ export class Indexer {
       group: grp,
       tags: r.tags ? r.tags.split(",") : [],
     }));
-    if (status === undefined || status === 'active') {
+    if (status === 'active') {
       this._notesCache = result;
     }
     return result;
