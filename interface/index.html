@@ -5,6 +5,8 @@
 <title>LFE Mindlink</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#1A1A19">
+<!-- KaTeX (issue #55): bundled locally, offline-first like everything else. -->
+<link rel="stylesheet" href="lib/katex/katex.min.css">
 <script>
   // PWA shell (issue #54): register the service worker; fail silently in
   // non-supporting browsers (e.g. Tauri webview before SW support lands).
@@ -1745,6 +1747,7 @@
         <div class="exp-label" id="expTrashLabel" tabindex="0" role="button" aria-label="Show trashed notes">trash</div>
         <div id="expTrash" style="display:none;"></div>
         <div class="exp-label" id="expGroupsLabel">groups</div>
+        <div id="expGroups"></div>
       </div>
     </div>
   </nav>
@@ -1890,6 +1893,9 @@
 <!-- Shared frontend module (issue #9): layout, markdown/wikilink rendering,
      and hidden-group visibility — single-sourced for both frontends. -->
   <script src="mindlink-ui.js"></script>
+<!-- KaTeX (issue #55): auto-render post-processes rendered note bodies. -->
+<script defer src="lib/katex/katex.min.js"></script>
+<script defer src="lib/katex/auto-render.min.js"></script>
 <script type="module">
 import {
   $, escHtml, act, state, api, showHidden,
@@ -2714,6 +2720,11 @@ function renderGraph() {
     state.layoutSig = sig;
     persistPositions();
   }
+  // Frame the cloud only on a fresh layout (boot, vault switch) — a single
+  // new node mid-session must not yank the camera. (Regression fix: a18241a
+  // dropped this declaration, which ReferenceError'd renderGraph and
+  // silently killed label sync — issue #55 found it.)
+  const fresh = nodes.every((n) => !state.positions.has(n.id));
   if (fresh) fitCloud();
   const valid = new Set(nodes.map((n) => n.id));
   cloud.centerId = state.selected && valid.has(state.selected)
@@ -3152,6 +3163,7 @@ async function openNoteCard(relPath) {
   }
   card.querySelector(".nc-head").after(meta);
   card.querySelector(".nc-body").innerHTML = `<div class="md">${mdToHtml(content)}</div>`;
+  renderMath(card.querySelector(".nc-body"));
 
   const out = [...new Set((state.graph?.links ?? []).filter((l) => l.source === relPath).map((l) => l.target))].sort();
   const inc = [...new Set((state.graph?.links ?? []).filter((l) => l.target === relPath).map((l) => l.source))].sort();
@@ -4675,6 +4687,26 @@ function renderAll() {
   renderStatus();
 }
 
+// KaTeX (issue #55): post-process a rendered .md container, converting
+// $$...$$ (display) and $...$ (inline) to math. Falls back to raw source
+// text when KaTeX is still loading or fails to parse (throwOnError: false).
+function renderMath(container) {
+  if (!container || typeof window.renderMathInElement !== "function") return;
+  try {
+    window.renderMathInElement(container, {
+      delimiters: [
+        { left: "$$", right: "$$", display: true },
+        { left: "\\[", right: "\\]", display: true },
+        { left: "$", right: "$", display: false },
+        { left: "\\(", right: "\\)", display: false },
+      ],
+      throwOnError: false,
+    });
+  } catch {
+    // leave the raw $...$ source text as the fallback
+  }
+}
+
 function renderNote({ relPath, content, note, error }) {
   switchStage("reader");
   $("readerEmpty").style.display = "none";
@@ -4739,6 +4771,7 @@ function renderNote({ relPath, content, note, error }) {
     return;
   }
   body.innerHTML = `<div class="md">${mdToHtml(content)}</div>`;
+  renderMath(body.querySelector(".md"));
   body.querySelector(".md").prepend(noteTagsEditor(relPath, note?.tags ?? [], note?.group));
   body.appendChild(backlinksBlock(relPath));
   body.appendChild(outlineBlock());

@@ -4,7 +4,7 @@
 // shell as the offline fallback UI (the page's own offline banner shows).
 "use strict";
 
-const VERSION = "mindlink-v1";
+const VERSION = "mindlink-v2";
 const SHELL = [
   "./",
   "./index.html",
@@ -16,7 +16,21 @@ const SHELL = [
   "./manifest.json",
   "./icons/icon-128.png",
   "./icons/icon-192.png",
-  "./icons/icon-512.png"
+  "./icons/icon-512.png",
+  "./lib/katex/katex.min.css",
+  "./lib/katex/katex.min.js",
+  "./lib/katex/auto-render.min.js",
+  "./lib/katex/fonts/KaTeX_Main-Regular.woff2",
+  "./lib/katex/fonts/KaTeX_Main-Bold.woff2",
+  "./lib/katex/fonts/KaTeX_Main-Italic.woff2",
+  "./lib/katex/fonts/KaTeX_Main-BoldItalic.woff2",
+  "./lib/katex/fonts/KaTeX_Math-Italic.woff2",
+  "./lib/katex/fonts/KaTeX_Math-BoldItalic.woff2",
+  "./lib/katex/fonts/KaTeX_AMS-Regular.woff2",
+  "./lib/katex/fonts/KaTeX_Size1-Regular.woff2",
+  "./lib/katex/fonts/KaTeX_Size2-Regular.woff2",
+  "./lib/katex/fonts/KaTeX_Size3-Regular.woff2",
+  "./lib/katex/fonts/KaTeX_Size4-Regular.woff2"
 ];
 
 self.addEventListener("install", (event) => {
