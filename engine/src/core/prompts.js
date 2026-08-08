@@ -32,10 +32,20 @@ General output rules:
 - Each note must be useful on its own even without reading the others.
 - Output ONLY the notebook JSON block. No explanation.`;
 }
-export function draftNotePrompt({ description, folders, existingNotes, today }) {
+export function draftNotePrompt({ description, folders, existingNotes, today, template = null }) {
   const noteList = existingNotes
     .map((n) => `- ${n.path} — "${n.title}" — tags: ${n.tags.join(", ") || "(none)"}`)
     .join("\n");
+
+  // Issue #47: an optional structure template (from .mindlink/templates/) is
+  // injected verbatim as guidance — frontmatter defaults, {{placeholder}}
+  // markers, and <!-- ai-instructions --> comments all travel through.
+  const templateBlock = template
+    ? `
+
+STRUCTURE TEMPLATE (follow this layout; use its frontmatter defaults unless the request says otherwise, fill every {{placeholder}} with concrete content, and obey any <!-- ai-instructions --> comment):
+${template}`
+    : "";
 
   return `You are LFE Mindlink, drafting a new note for an Obsidian vault.
 
@@ -50,11 +60,11 @@ Rules:
 - After the frontmatter: one "# <title>" heading, then genuinely useful content organized under ## sections.
 - Do NOT include any [[wikilinks]] — linking is proposed separately by the engine.
 - Output ONLY the raw markdown file content. No commentary, no code fences.
-
+${template ? "- A structure template is provided below: follow its body outline, keep its frontmatter defaults (title/tags/folder/group) unless the user request overrides them, replace {{placeholder}} markers with concrete content, and treat <!-- ai-instructions --> comments as instructions to honor." : ""}
 Existing notes in the vault (for context only):
 ${noteList || "(vault is empty)"}
 
-USER REQUEST: ${description}`;
+USER REQUEST: ${description}${templateBlock}`;
 }
 
 export function editNotePrompt({ path, content, instruction }) {

@@ -257,6 +257,22 @@ export function startServer(vaultPath, { port = 7440, host = "127.0.0.1", noWatc
         return json(res, 200, engine.autolinkNote(notePath));
       },
       TRASH() { return json(res, 200, { items: engine.listTrash() }); },
+      TEMPLATES() { return json(res, 200, { templates: engine.listTemplates() }); },
+      TEMPLATE_GET(matched) {
+        try { return json(res, 200, engine.getTemplate(matched.params.name)); }
+        catch (err) { return json(res, 404, { error: err.message }); }
+      },
+      async TEMPLATE_POST(matched) {
+        const { content } = await readBody(req);
+        if (typeof content !== "string" || !content.trim())
+          return json(res, 400, { error: "content is required" });
+        try { return json(res, 200, engine.createTemplate(matched.params.name, content)); }
+        catch (err) { return json(res, 400, { error: err.message }); }
+      },
+      TEMPLATE_DELETE(matched) {
+        try { return json(res, 200, engine.deleteTemplate(matched.params.name)); }
+        catch (err) { return json(res, 404, { error: err.message }); }
+      },
       MCP() { return mcpHandler(req, res, url); },
     };
 

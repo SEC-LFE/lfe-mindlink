@@ -57,7 +57,7 @@ export const API_ROUTES = {
   APPROVALS:       { method: "GET",  path: "/api/approvals",       desc: "List pending drafts" },
   APPROVALS_BATCH: { method: "POST", path: "/api/approvals/batch", desc: "Batch approve/discard",                         params: ["ids", "action"] },
   // Parameterised approval routes (matched via regex)
-  APPROVAL_ACTION: { method: "POST", path: "/api/approvals/:id/:action", pattern: "^/api/approvals/(\\d+)/(approve|discard|update)$",
+  APPROVAL_ACTION: { method: "POST", path: "/api/approvals/:id/:action", pattern: "^/api/approvals/(?<id>\\d+)/(?<action>approve|discard|update)$",
                     desc: "Approve/discard/update a single pending draft" },
 
   // ── Editing existing notes ─────────────────────────────────────────
@@ -66,6 +66,15 @@ export const API_ROUTES = {
   TAGS:            { method: "POST", path: "/api/tags",       desc: "Set tags on a note",                                params: ["path", "tags"] },
   LINK:            { method: "POST", path: "/api/link",       desc: "Create manual link between two notes",              params: ["source", "target"] },
   AUTOLINK:        { method: "POST", path: "/api/autolink",   desc: "Auto-link wikilinks in an existing note body",      params: ["path"] },
+
+  // ── Templates (issue #47): structure guidance for AI drafting ──────────
+  TEMPLATES:       { method: "GET",  path: "/api/templates", desc: "List template names in .mindlink/templates" },
+  TEMPLATE_GET:    { method: "GET",  path: "/api/templates/:name", pattern: "^/api/templates/(?<name>[^/]+)$",
+                     desc: "Get one template (frontmatter defaults + body)" },
+  TEMPLATE_POST:   { method: "POST", path: "/api/templates/:name", pattern: "^/api/templates/(?<name>[^/]+)$",
+                     desc: "Create or replace a template", params: ["content"] },
+  TEMPLATE_DELETE: { method: "DELETE", path: "/api/templates/:name", pattern: "^/api/templates/(?<name>[^/]+)$",
+                     desc: "Delete a template" },
 
   // ── Groups ─────────────────────────────────────────────────────────
   GROUPS_GET:      { method: "GET",  path: "/api/groups",        desc: "Get groups config + link violations" },
@@ -100,7 +109,12 @@ export function matchRoute(method, pathname) {
     if (route.pattern) {
       const re = new RegExp(route.pattern);
       const m = pathname.match(re);
-      if (m) return { key, route, params: { id: m[1], action: m[2] } };
+      if (m) {
+        // Named captures become route params ({id, action}, {name}, ...).
+        const params = {};
+        for (const g in m.groups) params[g] = m.groups[g];
+        return { key, route, params };
+      }
     } else {
       if (route.path === pathname) return { key, route, params: {} };
     }

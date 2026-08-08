@@ -84,6 +84,7 @@ export function createMcpHandler(engine) {
         type: "object",
         properties: {
           description: stringParam("What to write about"),
+          template: { type: "string", description: "Optional structure template name from .mindlink/templates/ (issue #47)", required: false },
         },
       },
     },
@@ -209,7 +210,7 @@ export function createMcpHandler(engine) {
       case "create_note": {
         if (!args?.description) return err(null, E.TOOL_ARGS, "description is required");
         try {
-          const result = await engine.addNote(args.description);
+          const result = await engine.addNote(args.description, { template: args.template });
           return ok(null, result);
         } catch (e) {
           return err(null, E.INTERNAL, e.message);

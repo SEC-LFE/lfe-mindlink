@@ -37,16 +37,25 @@ export class Ingest {
   /**
    * Core loop step 1-3 (plan Section 4.2): draft via adapter, propose links,
    * queue for approval. Never writes the file — that happens in approve().
+   * @param {string} description  what to write about
+   * @param {{template?: string}} [opts]  issue #47: optional structure
+   *   template name from .mindlink/templates/ — its content is injected into
+   *   draftNotePrompt as guidance.
    */
-  async addNote(description) {
+  async addNote(description, { template } = {}) {
     this.ctx.sync(); // reconcile-on-read so the linker sees current reality
     await this.ctx.ensureEmbeddings();
     const ai = await this.ctx.adapter();
     const folders = listFolders(this.vaultPath);
     const existingNotes = this.#aiVisibleNotes();
 
+    let tplContent = null;
+    if (template) {
+      tplContent = this.ctx.templates.getTemplate(template).content;
+    }
+
     const { content: raw } = await ai.generate(
-      draftNotePrompt({ description, folders, existingNotes, today: today() })
+      draftNotePrompt({ description, folders, existingNotes, today: today(), template: tplContent })
     );
     return this.#queueDraft(raw, { folders, reason: description });
   }

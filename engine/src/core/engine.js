@@ -29,6 +29,7 @@ import { Reset } from "./reset.js";
 import { Watcher } from "./watcher.js";
 import { Lifecycle } from "./lifecycle.js";
 import { Tasks } from "./tasks.js";
+import { Templates } from "./templates.js";
 
 export class Engine {
   /**
@@ -75,6 +76,7 @@ export class Engine {
       set settings(v) { engine.settings = v; },
       get engine() { return engine; },
       get approvals() { return engine.approvals; },
+      get templates() { return engine.templates; },
       adapter: () => engine.adapter(),
       ensureEmbeddings: () => engine.ensureEmbeddings(),
       groupsConfig: () => engine.groupsConfig(),
@@ -102,6 +104,7 @@ export class Engine {
     this.lifecycle = new Lifecycle(ctx);
     this.tasks = new Tasks(ctx);
     this.notes = new NoteEdit(ctx);
+    this.templates = new Templates(ctx);
     // Issue #18 / #27: expose the in-process event bus on the Engine itself
     // (the ctx facade already wires on/off/emit to this same emitter) so the
     // HTTP bridge can subscribe to note-changed / approvals for SSE push.
@@ -208,10 +211,15 @@ export class Engine {
   }
 
   // ---- Ingest: delegated to the Ingest controller (issue #8) ----
-  addNote(description) { return this.ingest.addNote(description); }
+  addNote(description, opts) { return this.ingest.addNote(description, opts); }
   createNotebook(topic) { return this.ingest.createNotebook(topic); }
   ingestFile(sourcePath) { return this.ingest.ingestFile(sourcePath); }
   ingestPath(sourcePath, opts) { return this.ingest.ingestPath(sourcePath, opts); }
+  // ---- Templates: delegated to the Templates controller (issue #47) ----
+  listTemplates() { return this.templates.listTemplates(); }
+  getTemplate(name) { return this.templates.getTemplate(name); }
+  createTemplate(name, content) { return this.templates.createTemplate(name, content); }
+  deleteTemplate(name) { return this.templates.deleteTemplate(name); }
   // ---- Approval queue: delegated to the ApprovalQueue controller (issue #8) ----
   listApprovals(status = "pending") { return this.approvals.listApprovals(status); }
   getApproval(id) { return this.approvals.getApproval(id); }
