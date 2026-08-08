@@ -57,6 +57,8 @@ const state = {
   // Issue #18 / #26: signature of the last node/edge set we laid out,
   // so an unchanged graph (idle poll / visibility catch-up) skips re-layout.
   layoutSig: null,
+
+  unlinked: [],
 };
 
 async function api(path, opts) {
@@ -153,30 +155,43 @@ function toggleHidden() {
 
 // ------------------------------------------------------------- refresh loop
 let lastRefreshSig = "";
+let consecutiveFailures = 0;
+const OFFLINE_THRESHOLD = 3;
 async function refresh() {
   try {
     const [graph, approvals] = await Promise.all([api("/api/graph"), api("/api/approvals")]);
-    // Skip the re-render when nothing changed: the 15s poll must not redo
-    // an O(n²) layout, rebuild the DOM under the cursor, or wipe what the
-    // user is typing in the ingest field.
     const sig = JSON.stringify(graph) + "\n" + JSON.stringify(approvals) + "\n" + showHidden;
     $("syncIndicator").classList.remove("offline");
     $("syncText").textContent = `${graph.counts.notes} notes · synced`;
     const banner = $("offlineBanner");
     if (banner) banner.classList.remove("on");
     state.offlineNotified = false;
+    consecutiveFailures = 0;
+
     if (sig === lastRefreshSig) return;
     lastRefreshSig = sig;
     state.rawGraph = graph;
     applyHiddenFilter();
     state.approvals = approvals;
     viewHooks.render?.();
+
+    try {
+      const { items } = await api("/api/unlinked");
+      state.unlinked = Array.isArray(items) ? items : [];
+    } catch {
+      state.unlinked = [];
+    }
+
   } catch (err) {
-    $("syncIndicator").classList.add("offline");
-    $("syncText").textContent = "engine offline";
-    const banner = $("offlineBanner");
-    if (banner) banner.classList.add("on");
-    if (!state.offlineNotified) {
+    consecutiveFailures++;
+    const isOffline = consecutiveFailures >= OFFLINE_THRESHOLD;
+    if (isOffline) {
+      $("syncIndicator").classList.add("offline");
+      $("syncText").textContent = "engine offline";
+      const banner = $("offlineBanner");
+      if (banner) banner.classList.add("on");
+    }
+    if (isOffline && !state.offlineNotified) {
       state.offlineNotified = true;
       addMsg("assistant",
         `Can't reach the engine at ${API || location.origin}. Start it with ./start.sh (or: node engine/src/cli.js serve <vault>), then this page will reconnect on its own.`, true);
@@ -598,6 +613,76 @@ function followWikilink(wl) {
   else { wl.classList.add("dead"); wl.removeAttribute("tabindex"); }
 }
 
+// ------------------------------------------------------------- unlinked mentions
+
+/** Build the unlinked mentions block for the current note. */
+function unlinkedBlock(relPath) {
+  const wrap = document.createElement("div");
+  wrap.className = "unlinked";
+  const label = document.createElement("div");
+  label.className = "ul-label";
+  label.textContent = "Unlinked mentions";
+  wrap.appendChild(label);
+
+  const matches = (state.unlinked ?? []).filter((m) => m.source === relPath);
+  if (!matches.length) {
+    const none = document.createElement("span");
+    none.className = "ul-none";
+    none.textContent = "No unlinked mentions found — link a [[wikilink]] to see it here";
+    wrap.appendChild(none);
+    return wrap;
+  }
+
+  for (const m of matches) {
+    const row = document.createElement("span");
+    row.className = "ul-row";
+    const targetText = m.target.replace(/\.md$/, "");
+    const name = document.createElement("span");
+    name.textContent = targetText;
+    name.title = m.target;
+    const btn = document.createElement("button");
+    btn.className = "ul-btn";
+    btn.textContent = "Link";
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      btn.textContent = "Linking…";
+      try {
+        await api("/api/link", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source: relPath, target: m.target }),
+        });
+        await refresh();
+        openNote(relPath);
+      } catch (err) {
+        addMsg("assistant", "Link failed: " + err.message, true);
+        btn.disabled = false;
+        btn.textContent = "Link";
+      }
+    });
+    act(name, () => openNote(m.target));
+    row.appendChild(name);
+    row.appendChild(btn);
+    wrap.appendChild(row);
+  }
+  return wrap;
+}
+
+/** Load unlinked mentions vault-wide and render them under the opened note. */
+async function loadUnlinked(relPath) {
+  try {
+    const { items } = await api("/api/unlinked");
+    state.unlinked = Array.isArray(items) ? items : [];
+  } catch {
+    state.unlinked = [];
+  }
+  const container = $("readerBody") || $("panelBody");
+  if (!container) return;
+  const existing = container.querySelector(".unlinked");
+  if (existing) existing.remove();
+  container.appendChild(unlinkedBlock(relPath));
+}
+
 // ------------------------------------------------------------- chat
 
 function addMsg(who, text, isErr = false) {
@@ -628,7 +713,23 @@ async function sendChat() {
       body: JSON.stringify({ message }),
     });
     thinking.remove();
-    if (r.type === "queued") {
+    if (r.type === "notebook") {
+      const msg = addMsg("assistant", `Created notebook draft: ${r.notebook.topic ?? "Untitled notebook"}. Approve to create files.`);
+      const list = document.createElement("div");
+      list.className = "notebook-list";
+      for (const item of r.notebook.notes ?? []) {
+        const card = fileCard({
+          id: item.id,
+          proposed_path: item.path,
+          proposed_tags: item.tags ?? [],
+          proposed_links: (item.links ?? []).map((l) => l.path),
+          proposed_content: item.content,
+        }, { inChat: true });
+        card.classList.add("notebook-item");
+        list.appendChild(card);
+      }
+      msg.appendChild(list);
+    } else if (r.type === "queued") {
       const msg = addMsg("assistant",
         `Drafted a new note and proposed ${r.item.links.length} link${r.item.links.length === 1 ? "" : "s"}. This creates a file, so it's queued for your review.`);
       msg.appendChild(fileCard({
@@ -641,7 +742,7 @@ async function sendChat() {
     } else if (r.type === "edited") {
       addMsg("assistant", r.changed
         ? `Done — edited ${r.path} directly. Applied automatically, no new file created.`
-        : `No changes were needed to ${r.path}.`);
+        : `No changes were needed for ${r.path}.`);
       viewHooks.onEdited?.(r);
     } else if (r.type === "consent") {
       const msg = addMsg("assistant",

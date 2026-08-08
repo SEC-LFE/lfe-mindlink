@@ -15,7 +15,7 @@ import { slugify } from "./vault/wikilink.js";
 import { proposeLinks } from "./linker.js";
 import { resolveGroup, isAiRestricted } from "./groups.js";
 import { embed } from "./embeddings.js";
-import { draftNotePrompt, ingestNotePrompt } from "./prompts.js";
+import { draftNotePrompt, ingestNotePrompt, notebookPrompt } from "./prompts.js";
 
 const MAX_INGEST_CHARS = 15000;
 
@@ -50,6 +50,110 @@ export class Ingest {
     );
     return this.#queueDraft(raw, { folders, reason: description });
   }
+
+  /**
+   * Expand a topic into a small connected notebook: multiple queued drafts
+   * whose bodies reference each other with [[links]].
+   */
+  async createNotebook(topic) {
+    this.ctx.sync();
+    const ai = await this.ctx.adapter();
+    const folders = listFolders(this.vaultPath);
+    const existingNotes = this.#aiVisibleNotes();
+    const folder = folders.includes("Concepts") ? "Concepts" : folders[0] ?? "";
+
+    const { content: raw } = await ai.generate(
+      notebookPrompt({ topic, folders: [folder, ...folders] })
+    );
+    const cleaned = stripFences(raw);
+    let notebook;
+    try {
+      const fenceMatch = cleaned.match(/```notebook\n([\s\S]*?)```/);
+      const payload = fenceMatch ? fenceMatch[1] : cleaned;
+      notebook = JSON.parse(payload);
+    } catch {
+      throw new Error("Notebook generation failed: AI returned invalid notebook JSON");
+    }
+
+    const folderBase =
+      typeof notebook.folder === "string" && notebook.folder.trim()
+        ? notebook.folder.trim()
+        : folder;
+    const topicSlug = slugify(typeof notebook.topic === "string" ? notebook.topic : topic) || slugify(topic) || "notebook";
+    const notes = Array.isArray(notebook.notes) ? notebook.notes.slice(0, 6) : [];
+    const queued = [];
+    const topicRoot = path.posix.join(folderBase, topicSlug);
+
+    // Ensure the notebook folder exists even before approval writes files.
+    fs.mkdirSync(path.join(this.vaultPath, topicRoot), { recursive: true });
+
+    // Determine which note paths we plan to use, so relative references in
+    // one note's body can point to another note in the same notebook.
+    const plannedPaths = notes.map((note) => {
+      const title = typeof note.title === "string" ? note.title.trim() : "Untitled";
+      const slug = slugify(title) || "note";
+      return path.posix.join(topicRoot, `${slug}.md`);
+    });
+
+    const titleToPlanned = new Map();
+    notes.forEach((note, i) => {
+      const title = typeof note.title === "string" ? note.title.trim() : `Note ${i + 1}`;
+      const key = title.toLowerCase();
+      if (!titleToPlanned.has(key)) titleToPlanned.set(key, plannedPaths[i]);
+    });
+
+    for (let i = 0; i < notes.length; i++) {
+      const note = notes[i];
+      const title =
+        typeof note.title === "string" && note.title.trim()
+          ? note.title.trim()
+          : `Note ${i + 1}`;
+      const tags = normalizeTags(note.tags).slice(0, 6);
+      const relPath = plannedPaths[i];
+      let body = typeof note.content_md === "string" ? note.content_md : `# ${title}\n\n_Generated notebook note._`;
+
+      body = body.replace(/\[\[([^\[\]]+)\]\]/g, (_, rawTarget) => {
+        const target = rawTarget.toLowerCase();
+        const planned = titleToPlanned.get(target);
+        if (planned) return `[[${planned}]]`;
+        return `[[${rawTarget}]]`;
+      });
+
+      const content = matter.stringify(body.replace(/^\n+/, ""), {
+        title,
+        tags,
+        created: today(),
+        notebook: topic,
+      });
+
+      const draftGroup = resolveGroup(this.ctx.groupsConfig(), relPath, null);
+      const draftVector = await embed(`${title}\n${body}`);
+      const links = proposeLinks(this.db, { title, tags, content: body, embedding: draftVector }, {
+        sourceGroup: draftGroup,
+        config: this.ctx.groupsConfig(),
+      });
+      const id = this.db
+        .prepare(
+          `INSERT INTO approval_queue
+             (proposed_path, proposed_title, proposed_content, proposed_tags, proposed_links, reason, created_at, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')`
+        )
+        .run(
+          relPath,
+          title,
+          content,
+          JSON.stringify(tags),
+          JSON.stringify(links.map((l) => l.path)),
+          `${topic} notebook · ${title}`,
+          now()
+        )
+        .lastInsertRowid;
+      queued.push({ id: Number(id), path: relPath, title, tags, links, content, reason: topic });
+    }
+
+    return { topic, folder: folderBase, notes: queued };
+  }
+
 
   /**
    * Shared by addNote() and ingestFile(): parse the AI's raw markdown output,

@@ -2,6 +2,36 @@
 // behind AIAdapter sees the same instructions (plan Section 3, Section 7
 // "provider switching").
 
+export function notebookPrompt({ topic, folders }) {
+  const topicSafe = String(topic).trim();
+  const folderList = Array.isArray(folders) ? folders.join(", ") : String(folders ?? "");
+  return `You are LFE Mindlink, generating a small connected notebook in an Obsidian vault.
+
+Create a 3-note mini notebook about: ${topicSafe}. Do not repeat the same structure in every note. Use concrete, note-worthy sections, not generic filler.
+
+General output rules:
+- Wrap the full notebook in one fenced JSON block labeled notebook and no prose outside it:
+  \`\`\`notebook
+  <JSON>
+  \`\`\`
+- The JSON shape is:
+  {
+    "topic": "<short topic for the notebook>",
+    "folder": "best-fitting folder from: ${folderList}",
+    "notes": [
+      {
+        "title": "<short note title>",
+        "tags": ["topic-tag", ...],
+        "content_md": "# Title\\n\\nFeatured concrete content with ## sections, facts, and a few [[wikilinks]] to other notes."
+      }
+    ]
+  }
+- You MUST wire the notes together explicitly in content_md using [[wikilinks]] between the generated notes.
+- Each note should have a distinct angle: overview, practical how-to/implementation, tradeoffs/limitations/criticism, or source notes. Do not repeat the same angle 3 times.
+- Frontmatter is omitted from content_md; the engine adds YAML externally.
+- Each note must be useful on its own even without reading the others.
+- Output ONLY the notebook JSON block. No explanation.`;
+}
 export function draftNotePrompt({ description, folders, existingNotes, today }) {
   const noteList = existingNotes
     .map((n) => `- ${n.path} — "${n.title}" — tags: ${n.tags.join(", ") || "(none)"}`)

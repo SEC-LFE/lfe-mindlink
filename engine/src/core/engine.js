@@ -28,6 +28,7 @@ import { readFileRaw } from "./vault/noteIO.js";
 import { Reset } from "./reset.js";
 import { Watcher } from "./watcher.js";
 import { Lifecycle } from "./lifecycle.js";
+import { Tasks } from "./tasks.js";
 
 export class Engine {
   /**
@@ -99,6 +100,7 @@ export class Engine {
     this.query = new Query(ctx);
     this.reset = new Reset(ctx);
     this.lifecycle = new Lifecycle(ctx);
+    this.tasks = new Tasks(ctx);
     this.notes = new NoteEdit(ctx);
     // Issue #18 / #27: expose the in-process event bus on the Engine itself
     // (the ctx facade already wires on/off/emit to this same emitter) so the
