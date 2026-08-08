@@ -9,6 +9,7 @@
 // Same localhost-only security model as the REST API — no auth.
 
 
+import { randomUUID } from "node:crypto";
 import { readFileRaw } from "./core/vault/noteIO.js";
 function ok(id, result) {
   return { jsonrpc: "2.0", id, result };
@@ -393,7 +394,7 @@ export function createMcpHandler(engine) {
   }
 
   /** Process a single JSON-RPC message. */
-  async function handleMessage(msg) {
+  async function handleMessage(msg, sessionId) {
     // Validate JSON-RPC 2.0
     if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0") {
       return err(null, E.PARSE, "Invalid JSON-RPC 2.0 message");
@@ -412,6 +413,9 @@ export function createMcpHandler(engine) {
       case "initialize": {
         serverInfo = msg.params?.serverInfo ?? serverInfo;
         capabilities = msg.params?.capabilities ?? capabilities;
+        // Issue #59: attach clientInfo to the session.
+        const s = sessions.get(sessionId);
+        if (s) s.clientInfo = msg.params?.clientInfo ?? null;
         return ok(id, {
           protocolVersion: "2025-03-26",
           capabilities: { tools: {} },
@@ -432,8 +436,67 @@ export function createMcpHandler(engine) {
     }
   }
 
+  // Issue #59: TTL-based client session tracking. In-memory only — sessions
+  // survive the cleanup timer but NOT a process restart. Each request is
+  // attributed to a session via the `mcp-session-id` header (auto-generated
+  // UUID when absent); initialize captures clientInfo.
+  const SESSION_TTL_MS = 30 * 60 * 1000;        // 30 minutes since lastSeen
+  const SESSION_CLEANUP_MS = 5 * 60 * 1000;     // eviction pass every 5 min
+  const MAX_SESSIONS = 100;
+  const sessions = new Map();
+
+  function getOrCreateSession(id, clientInfo) {
+    const now = Date.now();
+    let session = sessions.get(id);
+    if (!session) {
+      session = { createdAt: now, lastSeen: now, clientInfo: null };
+      sessions.set(id, session);
+      console.debug(`[mcp] session created: ${id}`);
+    }
+    session.lastSeen = now;
+    if (clientInfo) session.clientInfo = clientInfo;
+
+    // Cap: past MAX_SESSIONS, evict the least-recently-seen session.
+    if (sessions.size > MAX_SESSIONS) {
+      let oldestId = null;
+      let oldestSeen = Infinity;
+      for (const [sid, s] of sessions) {
+        if (s.lastSeen < oldestSeen) { oldestSeen = s.lastSeen; oldestId = sid; }
+      }
+      if (oldestId && oldestId !== id) {
+        sessions.delete(oldestId);
+        console.debug(`[mcp] session evicted (over ${MAX_SESSIONS}): ${oldestId}`);
+      }
+    }
+    return session;
+  }
+
+  /** Evict sessions idle longer than the TTL. */
+  function evictStale(now = Date.now()) {
+    for (const [sid, s] of sessions) {
+      if (now - s.lastSeen > SESSION_TTL_MS) {
+        sessions.delete(sid);
+        console.debug(`[mcp] session expired (TTL ${SESSION_TTL_MS}ms): ${sid}`);
+      }
+    }
+  }
+
+  // Periodic cleanup — unref'd so it never keeps the process alive.
+  const cleanupTimer = setInterval(evictStale, SESSION_CLEANUP_MS);
+  cleanupTimer.unref?.();
+
   /** HTTP handler: processes a POST request with JSON-RPC body. */
-  return async function mcpHandler(req, res, _url) {
+  const handler = async function mcpHandler(req, res, _url) {
+    // Issue #59: attribute this request to a session (read header, else mint
+    // a UUID). initialize clientInfo is captured in handleMessage below.
+    const headerId = req.headers?.["mcp-session-id"] ?? req.headers?.["mcp-session-id".toLowerCase()];
+    const sessionId = headerId || randomUUID();
+    getOrCreateSession(sessionId, null);
+
+    // Echo the session id back so clients can reuse it (Streamable HTTP).
+    const origWriteHead = res.writeHead.bind(res);
+    res.writeHead = (code, headers = {}) => origWriteHead(code, { ...headers, "mcp-session-id": sessionId });
+
     // Read body
     const buffers = [];
     for await (const chunk of req) buffers.push(chunk);
@@ -452,7 +515,7 @@ export function createMcpHandler(engine) {
     const results = [];
 
     for (const msg of messages) {
-      const result = await handleMessage(msg);
+      const result = await handleMessage(msg, sessionId);
       if (result !== null) results.push(result);
     }
 
@@ -466,4 +529,10 @@ export function createMcpHandler(engine) {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify(isBatch ? results : results[0]));
   };
+
+  // Test seams (documented): let tests drive TTL eviction without waiting.
+  handler._sessions = sessions;
+  handler._evictStale = evictStale;
+  return handler;
 }
+
