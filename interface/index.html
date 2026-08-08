@@ -3,6 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <title>LFE Mindlink</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1A1A19">
+<script>
+  // PWA shell (issue #54): register the service worker; fail silently in
+  // non-supporting browsers (e.g. Tauri webview before SW support lands).
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    });
+  }
+</script>
 <style>
   /* Self-hosted variable fonts (latin subset): offline-first desktop app. */
   @font-face{
