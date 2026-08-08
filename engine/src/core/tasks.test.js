@@ -108,6 +108,50 @@ engine.setNoteStatus("Archive/old.md", "archived");
   ok("toggleTask rejects non-task lines, out-of-range lines, missing files");
 }
 
+// --- MCP tools (issue #64): scan_all_tasks + toggle_task -------------------
+{
+  const { createMcpHandler } = await import("../mcp.js");
+  const handler = createMcpHandler(engine);
+  const call = async (body) => {
+    let out = null;
+    await handler(
+      { [Symbol.asyncIterator]: async function* () { yield Buffer.from(JSON.stringify(body)); } },
+      { writeHead(code) { this.code = code; }, end(b) { out = b; } },
+      null
+    );
+    return JSON.parse(out);
+  };
+  const listResp = await call({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+  const toolNames = listResp.result.tools.map((t) => t.name);
+  assert.ok(toolNames.includes("scan_all_tasks"), "scan_all_tasks tool present");
+  assert.ok(toolNames.includes("toggle_task"), "toggle_task tool present");
+
+  // scan_all_tasks returns the same shape as engine.scanTasks().
+  const scanned = await call({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "scan_all_tasks", arguments: {} } });
+  assert.ok(Array.isArray(scanned.result), "scan_all_tasks returns array");
+  const first = scanned.result.find((t) => t.notePath === "Projects/todo.md");
+  assert.ok(first, "task rows carry notePath");
+  assert.ok("lineNumber" in first && "text" in first && "checked" in first && "metadata" in first, "row shape matches scanTasks()");
+  ok("MCP scan_all_tasks matches scanTasks() shape");
+
+  // toggle_task flips a checkbox through the MCP handler.
+  const before = fs.readFileSync(path.join(root, "Projects/todo.md"), "utf-8");
+  const toggled = await call({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "toggle_task", arguments: { path: "Projects/todo.md", lineNumber: 3 } } });
+  assert.ok(toggled.result && toggled.result.changed === true, "toggle_task reports changed");
+  const after = fs.readFileSync(path.join(root, "Projects/todo.md"), "utf-8");
+  assert.notEqual(after, before, "file rewritten");
+  assert.ok(after.includes("- [x] Finish the report"), "checkbox toggled to [x]");
+  // Toggle back so later CLI registration checks are unaffected.
+  engine.toggleTask("Projects/todo.md", 3);
+
+  // Error paths: missing args + non-task line.
+  const missing = await call({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "toggle_task", arguments: { path: "Projects/todo.md" } } });
+  assert.ok(missing.error, "toggle_task without lineNumber -> error");
+  const badLine = await call({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "toggle_task", arguments: { path: "Projects/quiet.md", lineNumber: 1 } } });
+  assert.ok(badLine.error && /not a task/.test(badLine.error.message), "non-task line -> clear error");
+  ok("MCP toggle_task toggles + reports clear errors");
+}
+
 // --- CLI registration ------------------------------------------------------
 {
   const cliPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "cli.js");

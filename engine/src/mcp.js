@@ -204,6 +204,28 @@ export function createMcpHandler(engine) {
         required: ["id"],
       },
     },
+    {
+      name: "scan_all_tasks",
+      description: "Scan all notes for markdown checkbox tasks (shape matches scanTasks: notePath, lineNumber, text, checked, metadata)",
+      inputSchema: {
+        type: "object",
+        properties: {
+          all: { type: "boolean", description: "Include archived/trashed notes (default: active only)", required: false },
+        },
+      },
+    },
+    {
+      name: "toggle_task",
+      description: "Toggle a checkbox task at a given line in a note (immediate write)",
+      inputSchema: {
+        type: "object",
+        properties: {
+          path: stringParam("Vault-relative note path"),
+          lineNumber: { type: "number", description: "1-indexed line number of the checkbox" },
+        },
+        required: ["path", "lineNumber"],
+      },
+    },
   ];
 
   /** Dispatch a tool call to the engine. */
@@ -266,6 +288,22 @@ export function createMcpHandler(engine) {
         if (args?.id === undefined) return err(null, E.TOOL_ARGS, "id is required");
         try {
           return ok(null, engine.restoreNoteVersion(Number(args.id)));
+        } catch (e) {
+          return err(null, E.INTERNAL, e.message);
+        }
+      }
+      case "scan_all_tasks": {
+        try {
+          return ok(null, engine.scanTasks({ all: args?.all }));
+        } catch (e) {
+          return err(null, E.INTERNAL, e.message);
+        }
+      }
+      case "toggle_task": {
+        if (!args?.path || args?.lineNumber === undefined)
+          return err(null, E.TOOL_ARGS, "path and lineNumber are required");
+        try {
+          return ok(null, engine.toggleTask(args.path, Number(args.lineNumber)));
         } catch (e) {
           return err(null, E.INTERNAL, e.message);
         }
