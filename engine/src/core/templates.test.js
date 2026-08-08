@@ -192,21 +192,38 @@ engine.sync();
   // MCP create_note schema carries the optional template param.
   const { createMcpHandler } = await import("../mcp.js");
   const handler = createMcpHandler(engine);
-  const reqBody = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
-  let out = null;
-  await handler(
-    { [Symbol.asyncIterator]: async function* () { yield Buffer.from(reqBody); } },
-    {
-      writeHead(code) { this.code = code; },
-      end(body) { out = body; },
-    },
-    null
-  );
-  const tools = JSON.parse(out).result.tools;
+  const call = async (body) => {
+    let out = null;
+    await handler(
+      { [Symbol.asyncIterator]: async function* () { yield Buffer.from(JSON.stringify(body)); } },
+      { writeHead(code) { this.code = code; }, end(b) { out = b; } },
+      null
+    );
+    return JSON.parse(out);
+  };
+  const listResp = await call({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+  const tools = listResp.result.tools;
   const createNote = tools.find((t) => t.name === "create_note");
   assert.ok(createNote, "create_note tool present");
   assert.ok(createNote.inputSchema.properties.template, "create_note accepts template param");
+  const listTpl = tools.find((t) => t.name === "list_templates");
+  assert.ok(listTpl, "list_templates tool present");
   ok("MCP create_note exposes optional template param");
+
+  // list_templates returns names + descriptions (frontmatter title).
+  engine.createTemplate("status-report", "---\ntitle: Status report\n---\n# {{title}}\n\n{{updates}}\n");
+  const listed = await call({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_templates", arguments: {} } });
+  assert.ok(listed.result, `list_templates succeeded: ${JSON.stringify(listed.error)}`);
+  const tpls = listed.result.templates ?? listed.result;
+  assert.ok(Array.isArray(tpls) && tpls.some((t) => t.name === "status-report" && t.description === "Status report"),
+    `list_templates returns [{name, description}]: ${JSON.stringify(tpls)}`);
+  ok("MCP list_templates returns template names + descriptions");
+
+  // Unknown template name -> clear MCP error, not a crash.
+  const bad = await call({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "create_note", arguments: { description: "x", template: "nope" } } });
+  assert.ok(bad.error, "unknown template returns MCP error");
+  assert.match(bad.error.message, /No such template/, "error names the missing template");
+  ok("MCP create_note with unknown template returns clear error");
 }
 
 engine.close();

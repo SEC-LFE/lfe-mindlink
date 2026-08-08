@@ -178,6 +178,11 @@ export function createMcpHandler(engine) {
       description: "List all unique tags across the vault",
       inputSchema: { type: "object", properties: {} },
     },
+    {
+      name: "list_templates",
+      description: "List available structure templates from .mindlink/templates/ (names + parsed frontmatter descriptions)",
+      inputSchema: { type: "object", properties: {} },
+    },
   ];
 
   /** Dispatch a tool call to the engine. */
@@ -212,6 +217,18 @@ export function createMcpHandler(engine) {
         try {
           const result = await engine.addNote(args.description, { template: args.template });
           return ok(null, result);
+        } catch (e) {
+          // Unknown template names surface as a clear MCP error, not a crash.
+          return err(null, E.INTERNAL, e.message);
+        }
+      }
+      case "list_templates": {
+        try {
+          const templates = engine.listTemplates().map((name) => {
+            const t = engine.getTemplate(name);
+            return { name, description: t.frontmatter.title ?? name };
+          });
+          return ok(null, templates);
         } catch (e) {
           return err(null, E.INTERNAL, e.message);
         }
