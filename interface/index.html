@@ -934,6 +934,23 @@
   .md .mermaid .node .label{ color: var(--text); }
   .md .mermaid .edgePath .path{ stroke: var(--text-dim); }
   .md .mermaid .edgeLabel{ color: var(--text-dim); background: var(--panel-raised); }
+    .md table{ border-collapse: collapse; margin: 10px 0; font-size: .92em; display: block; overflow-x: auto; }\n  .md th, .md td{ border: 1px solid var(--border); padding: 4px 10px; text-align: left; vertical-align: top; }\n  .md th{ background: var(--accent-glow); }\n  .md blockquote{ margin: 10px 0; padding: 6px 12px; border-left: 3px solid var(--border); color: var(--text-dim, inherit); }\n  .md blockquote.callout{ border-left-color: var(--accent); background: var(--accent-glow); border-radius: 0 6px 6px 0; }\n  .md blockquote.callout-warning, .md blockquote.callout-danger{ border-left-color: #e5534b; }\n  .md blockquote.callout-exam{ border-left-color: #d29922; }\n  .md .callout-title{ font-weight: 600; text-transform: capitalize; margin-bottom: 2px; }\n  .md img.md-img{ max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--border); margin: 6px 0; display: block; }
+  .editor-bar{ display: flex; gap: 12px; align-items: center; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace; font-size: 0.6875rem; color: var(--text-dim); }
+  .editor-bar .vim-toggle{ display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+  .editor-bar .editor-hint{ margin-left: auto; color: var(--text-faint); }
+  .editor-panes{ display: flex; gap: 10px; height: 58vh; min-height: 280px; }
+  .editor-host{ flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .editor-host .cm-editor{ height: 100%; }
+  .editor-host textarea.raw{ width: 100%; height: 100%; border: 0; }
+  .editor-preview{ flex: 1; min-width: 0; overflow: auto; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
+  .editor-preview[hidden]{ display: none; }
+  .editor-panes.stack{ flex-direction: column; height: auto; }
+  .editor-panes.stack .editor-host{ height: 44vh; flex: none; }
+  .editor-panes.stack .editor-preview{ height: 34vh; flex: none; }
+  .upload-status{ font-family: 'JetBrains Mono', monospace; font-size: 0.6875rem; color: var(--text-dim); align-self: center; }
+  .upload-status.err{ color: #e5534b; }
+  textarea.raw.drop{ outline: 2px dashed var(--accent); outline-offset: -4px; }
+  .md hr{ border: 0; border-top: 1px solid var(--border); margin: 14px 0; }\n  .md li.task{ list-style: none; }\n  .md i{ font-style: italic; }
   .md .wl{
     color: var(--accent);
     cursor: pointer;
@@ -986,6 +1003,7 @@
   .outline .ol-depth-6{ padding-left: 56px; }
   .outline .ol-none{ font-family: 'JetBrains Mono', monospace; font-size: 0.6875rem; color: var(--text-faint); }
 
+    .versions{ margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-soft); font-family: "JetBrains Mono", monospace; font-size: 0.6875rem; color: var(--text-dim); }\n  .versions summary{ cursor: pointer; text-transform: uppercase; letter-spacing: .08em; font-size: 0.625rem; color: var(--text-faint); }\n  .v-row{ display: flex; gap: 8px; align-items: center; padding: 3px 0; }\n  .v-src{ padding: 0 6px; border-radius: 6px; border: 1px solid var(--border); }\n  .v-src.v-edit{ color: #7aa2ff; } .v-src.v-approve{ color: #3fb950; } .v-src.v-restore{ color: #d29922; } .v-src.v-manual{ color: var(--text-dim); }\n  .v-diff{ margin-top: 8px; max-height: 260px; overflow: auto; white-space: pre-wrap; }\n  .v-line.v-add{ background: rgba(63,185,80,.18); } .v-line.v-del{ background: rgba(229,83,75,.18); } .v-line.v-same{ opacity: .6; }
   .unlinked{
     margin-top: 10px;
     padding-top: 10px;
@@ -1366,6 +1384,17 @@
   }
   .filecard button.send-once:hover{ background: color-mix(in srgb, var(--warn) 12%, transparent); }
 
+  .tasks-scroll{ flex: 1; overflow-y: auto; padding: 12px; display: none; flex-direction: column; gap: 6px; min-height: 0; }
+  .tasks-bar{ display: flex; gap: 10px; align-items: center; font-family: 'JetBrains Mono', monospace; font-size: 0.6875rem; color: var(--text-dim); margin-bottom: 6px; }
+  .tasks-bar input[type=text]{ flex: 1; min-width: 0; background: var(--panel2); color: var(--ink); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font: inherit; }
+  .tasks-note{ margin-top: 8px; font-family: 'JetBrains Mono', monospace; font-size: 0.6875rem; color: var(--accent); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tasks-note:hover{ text-decoration: underline; }
+  .tasks-row{ display: flex; gap: 8px; align-items: baseline; font-size: 0.8125rem; color: var(--ink); padding: 2px 0 2px 6px; cursor: pointer; }
+  .tasks-row.done .t-text{ text-decoration: line-through; opacity: .55; }
+  .t-due, .t-prio, .t-ctx{ font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; padding: 0 6px; border-radius: 6px; border: 1px solid var(--border); color: var(--text-dim); white-space: nowrap; }
+  .t-due.t-overdue{ color: #d29922; border-color: #d29922; background: rgba(210,153,34,.12); font-weight: 600; }
+  .t-prio{ color: #e5534b; border-color: #e5534b; }
+  .tasks-none{ font-family: 'JetBrains Mono', monospace; font-size: 0.6875rem; color: var(--text-faint); padding: 8px 0; }
   .approvals-scroll{
     flex: 1;
     overflow-y: auto;
@@ -1799,6 +1828,7 @@
             <span class="rpath" id="readerPath"></span>
             <button class="ub headbtn" id="panelPin">★</button>
             <button class="ub headbtn" id="panelRaw">✎ edit file</button>
+            <button class="ub headbtn" id="panelAttach" title="Attach an image or PDF to this note">📎 attach</button>
             <button class="ub headbtn" id="panelLink">⛓ link</button>
             <button class="ub headbtn" id="panelAutolink">⚡ auto-link</button>
             <button class="ub headbtn" id="panelEdit">✦ ai edit</button>
@@ -1820,6 +1850,7 @@
     <div class="side-tabs" role="tablist" aria-label="Chat and approvals">
       <button class="ub side-tab active" id="tabChat" role="tab" aria-selected="true" aria-controls="chatScroll">CHAT</button>
       <button class="ub side-tab" id="tabApprovals" role="tab" aria-selected="false" aria-controls="approvalsScroll">APPROVALS<span class="badge" id="approvalsBadge"></span></button>
+      <button class="ub side-tab" id="tabTasks" role="tab" aria-selected="false" aria-controls="tasksScroll">TASKS<span class="badge" id="tasksBadge"></span></button>
     </div>
 
     <div class="chat-scroll" id="chatScroll" role="log" aria-live="polite" aria-label="Chat">
@@ -1830,6 +1861,7 @@
     </div>
 
     <div class="approvals-scroll" id="approvalsScroll" role="tabpanel" aria-label="Approvals"></div>
+    <div class="tasks-scroll" id="tasksScroll" role="tabpanel" aria-label="Tasks"></div>
 
     <div class="chat-input">
       <div class="box">
@@ -1855,6 +1887,8 @@
 <div class="zen-ui">
   <div class="zen-corner tl">
     <button class="ub zen-btn" id="zenSearch" title="Search & commands (Ctrl+K)" aria-label="Search and commands">⌕</button>
+    <button class="ub zen-btn" id="zenSpreadUp" title="Spread out ( ] )" aria-label="Spread nodes out">⊕</button>
+    <button class="ub zen-btn" id="zenSpreadDn" title="Tighten ( [ )" aria-label="Pull nodes closer">⊖</button>
   </div>
   <div class="zen-corner tr">
     <button class="ub zen-btn zen-pending" id="zenPending" title="Approvals (a)" aria-label="Pending approvals">0</button>
@@ -1915,6 +1949,7 @@
   <script src="mindlink-ui.js"></script>
 <!-- KaTeX (issue #55): auto-render post-processes rendered note bodies. -->
 <script defer src="lib/katex/katex.min.js"></script>
+<script defer src="lib/codemirror/mindlink-cm.js"></script>
 <script defer src="lib/katex/auto-render.min.js"></script>
 <!-- Mermaid (issue #48): bundled locally; fenced ```mermaid blocks render to SVG. -->
 <script defer src="lib/mermaid/mermaid.min.js"></script>
@@ -2546,6 +2581,8 @@ const cloud = {
   // Folder isolation lives in state.filter.folder (unified filter, shared
   // with the explorer/search) — the legend just reads/writes it.
   labels: new Map(),                 // id -> label <button>
+  threads: null,                     // "selected" | "all" (null = read from storage)
+  spread: null,                      // position scale (null = auto from vault size; see cloudSpread)
   proj: new Map(),                   // id -> projected {x,y,r,s,a,n} this frame
   cam: { yaw: -0.6, pitch: 0.16, dist: 640, tx: 0, ty: 0, tz: 0 },
   anim: null, hover: null, focus: null, centerId: null,
@@ -2629,13 +2666,45 @@ function fitCloud() {
   const wrap = $("canvas");
   const view = Math.min(wrap.clientWidth || 900, wrap.clientHeight || 600);
   cloud.cam.tx = cx; cloud.cam.ty = cy; cloud.cam.tz = cz;
-  cloud.cam.dist = Math.max(300, Math.min(1400, (r + 70) * 640 / (view * 0.4)));
+  cloud.cam.dist = Math.max(300, Math.min(1400, (r * cloudSpread() + 70) * 640 / (view * 0.4)));
 }
 
 // Cloud label: the note's title (folder indexes read as their folder, not
 // eight identical "index" dots), falling back to the basename. Owned by the
 // shared mindlink-ui module (issue #9); index uses the title-first variant.
 function noteLabel(n) { return MindlinkUI.noteLabel(n, true); }
+
+// Cloud spread: scales node POSITIONS (not dot or label size) so dense vaults
+// have room to breathe. Auto: ~1.0 for small vaults, up to ~1.9 for 600+ notes.
+// "[" / "]" or the corner buttons change it; the choice is remembered.
+function cloudSpread() {
+  if (cloud.spread == null) {
+    let saved = NaN;
+    try { saved = parseFloat(localStorage.getItem("vm-cloud-spread")); } catch { /* storage blocked */ }
+    cloud.spread = Number.isFinite(saved) ? saved : 1 + Math.max(0, Math.min(0.9, (cloud.nodes.length - 150) / 600));
+  }
+  return cloud.spread;
+}
+// Threads: "selected" (default) draws connection lines only for the selected /
+// focused note; "all" restores the faint web. Toggle with "l" or the palette.
+function cloudThreadsAll() {
+  if (cloud.threads == null) {
+    let v = null;
+    try { v = localStorage.getItem("vm-cloud-threads"); } catch { /* storage blocked */ }
+    cloud.threads = v === "all" ? "all" : "selected";
+  }
+  return cloud.threads === "all";
+}
+function toggleCloudThreads() {
+  cloud.threads = cloudThreadsAll() ? "selected" : "all";
+  try { localStorage.setItem("vm-cloud-threads", cloud.threads); } catch { /* storage blocked */ }
+  requestCloudFrame();
+}
+function setCloudSpread(v) {
+  cloud.spread = Math.max(0.6, Math.min(3, v));
+  try { localStorage.setItem("vm-cloud-spread", String(cloud.spread)); } catch { /* storage blocked */ }
+  requestCloudFrame();
+}
 
 // Section colors (reference behavior): each top-level folder is a
 // "section" and takes one of the dictionary's seven vivid colors, in
@@ -2855,10 +2924,11 @@ function drawCloud() {
   const F = 640;
 
   const proj = new Map();
+  const spr = cloudSpread();
   for (const n of cloud.nodes) {
     const p = state.positions.get(n.id);
     if (!p) continue;
-    const x0 = p.x - cam.tx, y0 = p.y - cam.ty, z0 = p.z - cam.tz;
+    const x0 = (p.x - cam.tx) * spr, y0 = (p.y - cam.ty) * spr, z0 = (p.z - cam.tz) * spr;
     const x1 = x0 * cy + z0 * sy, z1 = -x0 * sy + z0 * cy;
     const y2 = y0 * cp - z1 * sp, z2 = y0 * sp + z1 * cp;
     const zc = z2 + cam.dist;
@@ -2876,12 +2946,15 @@ function drawCloud() {
   // threads: near-invisible until they touch the live node; when a note is
   // centralized (selected/hovered), threads outside its neighborhood recede.
   ctx.lineWidth = 1;
+  const showAllThreads = cloudThreadsAll();
   for (const e of cloud.edges) {
     const a = proj.get(e.a), b = proj.get(e.b);
     if (!a || !b) continue;
     const da = Math.min(a.a, b.a);
     const em = Math.min(emphOf(e.a), emphOf(e.b));
     const hot = !e.pending && [e.a, e.b].some((id) => id === cloud.hover || id === cloud.focus || id === cloud.centerId);
+    // Threads stay invisible until a note is selected/focused; then only its own lines show.
+    if (!e.pending && !showAllThreads && ![e.a, e.b].some((id) => id === cloud.focus || id === state.selected)) continue;
     if (e.pending) { ctx.setLineDash([4, 4]); ctx.strokeStyle = colA(m.warn, 0.5 * da * Math.max(em, 0.35)); }
     else if (hot && em === 1) { ctx.strokeStyle = colA(m.accentDim, 0.85 * da); ctx.lineWidth = 1.4; }
     else ctx.strokeStyle = colA(m.ink, (m.paper ? 0.15 : 0.1) * da * em);
@@ -2956,7 +3029,15 @@ function drawCloud() {
   // labels follow their dots; far ones fade out entirely. During
   // centralization, direct neighbors read at full strength and
   // unconnected labels leave the stage (culled, not ghost-clickable).
-  for (const [id, el] of cloud.labels) {
+  // Declutter: place labels in priority order (selected/hover/neighbors, then
+  // hubs) and hide any non-essential label that would overlap one already placed.
+  const boxes = [];
+  const prio = (id, el) =>
+    (id === cloud.centerId || id === cloud.hover || id === cloud.focus ? 1e6 : 0) +
+    (cloud.focusN1?.has(id) || el.classList.contains("pending") ? 1e5 : 0) +
+    (cloud.degree.get(id) || 0) * 10 + (proj.get(id)?.a ?? 0);
+  const ordered = [...cloud.labels].sort((A, B) => prio(B[0], B[1]) - prio(A[0], A[1]));
+  for (const [id, el] of ordered) {
     const p = proj.get(id);
     const em = emphOf(id);
     const neighbor = cloud.focusN1?.has(id);
@@ -2967,6 +3048,14 @@ function drawCloud() {
     if (!p || shelved || (p.a < 0.42 && !important)) { el.classList.add("cull"); continue; }
     el.classList.remove("cull");
     const sc = Math.max(0.75, Math.min(1.15, p.s));
+    const lw = (el.textContent.length * 6.4 + 10) * sc, lh = 16 * sc;
+    const lx = p.x - lw / 2, ly = p.y - p.r - 4 - lh;
+    const forced = id === cloud.centerId || id === cloud.hover || id === cloud.focus || neighbor || el.classList.contains("pending");
+    if (!forced && boxes.some((b) => lx < b.x + b.w && lx + lw > b.x && ly < b.y + b.h && ly + lh > b.y)) {
+      el.classList.add("cull");
+      continue;
+    }
+    boxes.push({ x: lx, y: ly, w: lw, h: lh });
     el.style.transform = `translate(${p.x}px, ${p.y - p.r - 4}px) translate(-50%,-100%) scale(${sc})`;
     const base = important ? Math.max(0.75, p.a) : p.a;
     const emMul = (neighbor || id === cloud.focus || id === cloud.hover) ? 1
@@ -3296,6 +3385,8 @@ function openApprovalsUI() {
   switchDock("approvals");
 }
 $("zenSearch").addEventListener("click", openPalette);
+$("zenSpreadUp").addEventListener("click", () => setCloudSpread(cloudSpread() * 1.25));
+$("zenSpreadDn").addEventListener("click", () => setCloudSpread(cloudSpread() / 1.25));
 $("zenChat").addEventListener("click", () => {
   const on = !document.body.classList.contains("zen-chat");
   setZenChat(on);
@@ -3472,6 +3563,82 @@ function outlineBlock() {
 
 /** Unlinked mentions: existing note bodies contain [[wikilinks]] whose
  *  target has no row in the links table yet. */
+// Issue #65: version history section in the reader. Lazy-loaded on first open;
+// tick two versions (or one, compared with the current file) to see a diff.
+function versionsBlock(relPath) {
+  const wrap = document.createElement("details");
+  wrap.className = "versions";
+  const sum = document.createElement("summary");
+  sum.textContent = "Version history";
+  wrap.appendChild(sum);
+  const box = document.createElement("div");
+  wrap.appendChild(box);
+  let loaded = false;
+  const SRC_CLASS = { manual: "v-manual", "ai-edit": "v-edit", approve: "v-approve", restore: "v-restore", sync: "v-manual" };
+
+  async function load() {
+    box.textContent = "Loading…";
+    let list;
+    try { list = (await api("/api/note/versions?path=" + encodeURIComponent(relPath))).versions ?? []; }
+    catch (err) { box.textContent = "Could not load versions: " + err.message; return; }
+    box.textContent = "";
+    if (!list.length) { const none = document.createElement("span"); none.className = "v-none"; none.textContent = "No earlier versions yet — one is saved before every edit."; box.appendChild(none); return; }
+    const diffEl = document.createElement("div");
+    diffEl.className = "v-diff";
+    const picked = new Set();
+    const cmpBtn = document.createElement("button");
+    cmpBtn.className = "ul-btn"; cmpBtn.textContent = "Compare selected"; cmpBtn.disabled = true;
+
+    for (const v of list) {
+      const row = document.createElement("div");
+      row.className = "v-row";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.addEventListener("change", () => {
+        if (cb.checked) picked.add(v.id); else picked.delete(v.id);
+        if (picked.size > 2) { const first = [...picked][0]; picked.delete(first); box.querySelector(`input[data-v="${first}"]`).checked = false; }
+        cmpBtn.disabled = picked.size === 0;
+      });
+      cb.dataset.v = v.id;
+      const when = document.createElement("span");
+      when.className = "v-when";
+      when.textContent = new Date(String(v.created_at).replace(" ", "T") + (String(v.created_at).includes("Z") ? "" : "Z")).toLocaleString();
+      const tag = document.createElement("span");
+      tag.className = "v-src " + (SRC_CLASS[v.source] ?? "");
+      tag.textContent = v.source;
+      const rb = document.createElement("button");
+      rb.className = "ul-btn"; rb.textContent = "Restore";
+      rb.addEventListener("click", async () => {
+        if (!confirm(`Restore this note to the version from ${when.textContent}? The current content is saved as a new version first.`)) return;
+        rb.disabled = true;
+        try { await api(`/api/note/versions/${v.id}/restore`, { method: "POST" }); await refresh(); openNote(relPath); }
+        catch (err) { rb.disabled = false; addMsg("assistant", "Restore failed: " + err.message, true); }
+      });
+      row.append(cb, when, tag, rb);
+      box.appendChild(row);
+    }
+    box.appendChild(cmpBtn);
+    box.appendChild(diffEl);
+    cmpBtn.addEventListener("click", async () => {
+      diffEl.textContent = "Loading diff…";
+      try {
+        const ids = [...picked].sort((a, b) => a - b);
+        const older = (await api(`/api/note/versions/${ids[0]}`)).content;
+        const newer = ids.length === 2 ? (await api(`/api/note/versions/${ids[1]}`)).content : (await api("/api/note?path=" + encodeURIComponent(relPath))).content;
+        diffEl.textContent = "";
+        for (const d of MindlinkUI.lineDiff(older, newer)) {
+          const line = document.createElement("div");
+          line.className = "v-line v-" + d.type;
+          line.textContent = (d.type === "add" ? "+ " : d.type === "del" ? "- " : "  ") + d.text;
+          diffEl.appendChild(line);
+        }
+      } catch (err) { diffEl.textContent = "Diff failed: " + err.message; }
+    });
+  }
+  wrap.addEventListener("toggle", () => { if (wrap.open && !loaded) { loaded = true; load(); } });
+  return wrap;
+}
+
 function unlinkedBlock(relPath) {
   const wrap = document.createElement("div");
   wrap.className = "unlinked";
@@ -3558,16 +3725,112 @@ $("panelRaw").addEventListener("click", async () => {
     return;
   }
   body.innerHTML = "";
-  const ta = document.createElement("textarea");
-  ta.className = "raw";
-  ta.setAttribute("aria-label", `raw markdown of ${relPath}`);
-  ta.value = content;
+
+  // Issue #60: CodeMirror 6 (Markdown + YAML frontmatter, line numbers, find/replace,
+  // optional Vim, wikilinks, split preview). Falls back to a plain <textarea> if the
+  // bundle is missing or fails to mount.
+  const bar = document.createElement("div");
+  bar.className = "editor-bar";
+  bar.innerHTML = `<button class="ub headbtn" data-act="split" aria-pressed="false" title="Side-by-side live preview">⫴ preview</button><label class="vim-toggle" title="Vim keybindings (remembered)"><input type="checkbox"> vim</label><span class="editor-hint"></span>`;
+  const panes = document.createElement("div");
+  panes.className = "editor-panes";
+  const host = document.createElement("div");
+  host.id = "editor-container";
+  host.className = "editor-host";
+  const preview = document.createElement("div");
+  preview.className = "md editor-preview";
+  preview.hidden = true;
+  panes.append(host, preview);
   const actions = document.createElement("div");
   actions.className = "editor-actions";
   actions.innerHTML = `<button class="save">Save</button><button class="cancel">Cancel</button>`;
-  body.appendChild(ta);
-  body.appendChild(actions);
-  ta.focus();
+  const upStatus = document.createElement("span");
+  upStatus.className = "upload-status";
+  actions.appendChild(upStatus);
+  body.append(bar, panes, actions);
+
+  let ed;
+  const renderPreview = () => { preview.innerHTML = mdToHtml(ed.getValue()); renderMath(preview); renderMermaid(preview); };
+  const attachFiles = async (files) => {
+    for (const file of files) {
+      try {
+        const r = await uploadAttachment(file, relPath, upStatus);
+        ed.insertAtCursor(r.markdown + "\n");
+        upStatus.classList.remove("err");
+        upStatus.textContent = "Attached " + r.filename + " — remember to Save";
+      } catch (err) {
+        upStatus.classList.add("err");
+        upStatus.textContent = err.message;
+      }
+    }
+  };
+  host.__attach = attachFiles;
+  const vimOn = (() => { try { return localStorage.getItem("vm-vim") === "1"; } catch { return false; } })();
+  const vimBox = bar.querySelector(".vim-toggle input");
+  vimBox.checked = vimOn;
+
+  try {
+    if (!window.MindlinkCM) throw new Error("CodeMirror bundle not loaded");
+    ed = window.MindlinkCM.create({
+      parent: host, doc: content, vim: vimOn,
+      onWikilink: (target) => {
+        const p = MindlinkUI.resolveWikilink(target, state.graph?.notes ?? []);
+        if (p) openNote(p); else addMsg("assistant", `No note named "${target}" yet.`);
+      },
+      onFiles: attachFiles,
+      onChange: () => { if (!preview.hidden) renderPreview(); },
+    });
+    bar.querySelector(".editor-hint").textContent = "Ctrl/Cmd+click a [[link]] to open · Ctrl+F find";
+    vimBox.addEventListener("change", () => {
+      ed.setVim(vimBox.checked);
+      try { localStorage.setItem("vm-vim", vimBox.checked ? "1" : "0"); } catch { /* storage blocked */ }
+      ed.focus();
+    });
+  } catch (err) {
+    console.warn("CodeMirror unavailable, using plain textarea:", err);
+    host.textContent = "";
+    const ta = document.createElement("textarea");
+    ta.className = "raw";
+    ta.setAttribute("aria-label", `raw markdown of ${relPath}`);
+    ta.value = content;
+    host.appendChild(ta);
+    ta.addEventListener("input", () => { if (!preview.hidden) renderPreview(); });
+    ta.addEventListener("dragover", (e) => { if (e.dataTransfer?.types?.includes("Files")) { e.preventDefault(); ta.classList.add("drop"); } });
+    ta.addEventListener("dragleave", () => ta.classList.remove("drop"));
+    ta.addEventListener("drop", (e) => {
+      ta.classList.remove("drop");
+      if (e.dataTransfer?.files?.length) { e.preventDefault(); attachFiles([...e.dataTransfer.files]); }
+    });
+    ta.addEventListener("paste", (e) => {
+      const files = [...(e.clipboardData?.files ?? [])];
+      if (files.length) { e.preventDefault(); attachFiles(files); }
+    });
+    ed = {
+      getValue: () => ta.value,
+      insertAtCursor: (text) => ta.setRangeText((ta.selectionStart > 0 && ta.value[ta.selectionStart - 1] !== "\n" ? "\n" : "") + text, ta.selectionStart, ta.selectionEnd, "end"),
+      focus: () => ta.focus(),
+      scroller: ta,
+    };
+    vimBox.disabled = true;
+    bar.querySelector(".vim-toggle").title = "Vim mode needs the CodeMirror editor (failed to load)";
+  }
+  ed.focus();
+
+  // Split-pane: live preview on the right, scroll-synced by ratio.
+  const splitBtn = bar.querySelector('[data-act="split"]');
+  splitBtn.addEventListener("click", () => {
+    preview.hidden = !preview.hidden;
+    panes.classList.toggle("split", !preview.hidden);
+    panes.classList.toggle("stack", panes.clientWidth < 720);
+    splitBtn.setAttribute("aria-pressed", String(!preview.hidden));
+    if (!preview.hidden) renderPreview();
+  });
+  (ed.scroller ?? host).addEventListener("scroll", () => {
+    if (preview.hidden) return;
+    const src = ed.scroller ?? host;
+    const r = src.scrollTop / Math.max(1, src.scrollHeight - src.clientHeight);
+    preview.scrollTop = r * Math.max(0, preview.scrollHeight - preview.clientHeight);
+  });
 
   actions.querySelector(".cancel").addEventListener("click", () => openNote(relPath));
   actions.querySelector(".save").addEventListener("click", async () => {
@@ -3577,7 +3840,7 @@ $("panelRaw").addEventListener("click", async () => {
       const r = await api("/api/note/save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: relPath, content: ta.value }),
+        body: JSON.stringify({ path: relPath, content: ed.getValue() }),
       });
       addMsg("assistant", r.changed ? `Saved ${relPath} (manual edit, applied immediately).` : `No changes to save in ${relPath}.`);
       await refresh();
@@ -3587,6 +3850,50 @@ $("panelRaw").addEventListener("click", async () => {
       addMsg("assistant", "Save failed: " + err.message, true);
     }
   });
+});
+
+// ---- attachments (issue #67) ----
+const ATTACH_EXT = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".pdf"];
+const ATTACH_MAX = 10 * 1024 * 1024;
+/** Validate client-side, then upload with a progress readout. Resolves with the server's {url, markdown, filename}. */
+function uploadAttachment(file, relPath, statusEl) {
+  const ext = (file.name.match(/\.[^.]+$/)?.[0] ?? "").toLowerCase();
+  if (!ATTACH_EXT.includes(ext)) return Promise.reject(new Error(`"${file.name}": type not allowed (use ${ATTACH_EXT.join(" ")})`));
+  if (file.size > ATTACH_MAX) return Promise.reject(new Error(`"${file.name}" is too large (max 10 MB)`));
+  return new Promise((resolve, reject) => {
+    const fd = new FormData();
+    fd.append("note", relPath);
+    fd.append("file", file, file.name || "pasted" + ext);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/upload");
+    xhr.upload.onprogress = (e) => {
+      if (statusEl && e.lengthComputable) { statusEl.classList.remove("err"); statusEl.textContent = `Uploading ${file.name}… ${Math.round((e.loaded / e.total) * 100)}%`; }
+    };
+    xhr.onload = () => {
+      let j = {};
+      try { j = JSON.parse(xhr.responseText); } catch { /* non-JSON error body */ }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(j);
+      else reject(new Error(j.error || `Upload failed (HTTP ${xhr.status})`));
+    };
+    xhr.onerror = () => reject(new Error("Upload failed: could not reach the engine"));
+    xhr.send(fd);
+  });
+}
+$("panelAttach").addEventListener("click", () => {
+  const relPath = state.selected;
+  if (!relPath) return;
+  const input = document.createElement("input");
+  input.type = "file"; input.multiple = true; input.accept = ATTACH_EXT.join(",");
+  input.addEventListener("change", async () => {
+    const files = [...input.files];
+    if (!files.length) return;
+    if (!document.querySelector("#readerBody .editor-host")) {
+      $("panelRaw").click();
+      for (let i = 0; i < 40 && !document.querySelector("#readerBody .editor-host"); i++) await new Promise((r) => setTimeout(r, 50));
+    }
+    document.querySelector("#readerBody .editor-host")?.__attach?.(files);
+  });
+  input.click();
 });
 
 // "⚡ auto-link" — first mentions of known note names become [[links]].
@@ -3662,14 +3969,138 @@ function switchDock(which) {
   state.dock = which;
   const chat = which === "chat";
   $("tabChat").classList.toggle("active", chat);
-  $("tabApprovals").classList.toggle("active", !chat);
+  $("tabApprovals").classList.toggle("active", which === "approvals");
+  $("tabTasks").classList.toggle("active", which === "tasks");
+  $("tabTasks").setAttribute("aria-selected", String(which === "tasks"));
   $("tabChat").setAttribute("aria-selected", String(chat));
-  $("tabApprovals").setAttribute("aria-selected", String(!chat));
+  $("tabApprovals").setAttribute("aria-selected", String(which === "approvals"));
   $("chatScroll").style.display = chat ? "flex" : "none";
-  $("approvalsScroll").style.display = chat ? "none" : "flex";
+  $("approvalsScroll").style.display = which === "approvals" ? "flex" : "none";
+  $("tasksScroll").style.display = which === "tasks" ? "flex" : "none";
+  if (which === "tasks") loadTasks();
 }
 $("tabChat").addEventListener("click", () => switchDock("chat"));
 $("tabApprovals").addEventListener("click", () => switchDock("approvals"));
+$("tabTasks").addEventListener("click", () => switchDock("tasks"));
+
+// ------------------------------------------------------------- tasks (issue #66)
+// Incomplete checkbox tasks across the vault, grouped by note, soonest due first.
+// Toggling writes the checkbox straight back to the note (an edit to an existing
+// file, so no approval) and the panel refreshes from the engine.
+const tasksState = { items: [], filter: "", showDone: false, ready: false };
+const TASK_ROW_CAP = 300;
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+async function loadTasks() {
+  const root = $("tasksScroll");
+  try {
+    tasksState.items = (await api("/api/tasks")).tasks ?? [];
+  } catch (err) {
+    root.textContent = "Could not load tasks: " + err.message;
+    return;
+  }
+  if (!tasksState.ready) buildTasksShell();
+  renderTasks();
+}
+function buildTasksShell() {
+  const root = $("tasksScroll");
+  root.textContent = "";
+  const bar = document.createElement("div");
+  bar.className = "tasks-bar";
+  const q = document.createElement("input");
+  q.type = "text"; q.placeholder = "filter tasks…"; q.setAttribute("aria-label", "Filter tasks");
+  q.addEventListener("input", () => { tasksState.filter = q.value.trim().toLowerCase(); renderTasks(); });
+  const lab = document.createElement("label");
+  const cb = document.createElement("input");
+  cb.type = "checkbox";
+  cb.addEventListener("change", () => { tasksState.showDone = cb.checked; renderTasks(); });
+  lab.append(cb, " show done");
+  const count = document.createElement("span");
+  count.id = "tasksCount";
+  bar.append(q, lab, count);
+  const list = document.createElement("div");
+  list.id = "tasksList";
+  root.append(bar, list);
+  tasksState.ready = true;
+}
+function renderTasks() {
+  const list = $("tasksList");
+  if (!list) return;
+  const today = todayStr();
+  const open = tasksState.items.filter((t) => !t.checked);
+  $("tasksBadge").textContent = open.length ? String(open.length) : "";
+  const shown = tasksState.items.filter((t) =>
+    (tasksState.showDone || !t.checked) &&
+    (!tasksState.filter || (t.text + " " + t.notePath).toLowerCase().includes(tasksState.filter)));
+  $("tasksCount").textContent = shown.length + " task" + (shown.length === 1 ? "" : "s");
+  const byDue = (a, b) => (a.metadata.due ?? "9999-99-99").localeCompare(b.metadata.due ?? "9999-99-99") || a.lineNumber - b.lineNumber;
+  const groups = new Map();
+  for (const t of shown) { if (!groups.has(t.notePath)) groups.set(t.notePath, []); groups.get(t.notePath).push(t); }
+  const ordered = [...groups.entries()].map(([p, ts]) => [p, ts.sort(byDue)])
+    .sort((a, b) => byDue(a[1][0], b[1][0]) || a[0].localeCompare(b[0]));
+  list.textContent = "";
+  if (!ordered.length) {
+    const none = document.createElement("div");
+    none.className = "tasks-none";
+    none.textContent = tasksState.items.length ? "Nothing matches." : "No tasks yet — add `- [ ] something due:2026-01-31 !` to any note.";
+    list.appendChild(none);
+    return;
+  }
+  let rows = 0;
+  for (const [notePath, ts] of ordered) {
+    if (rows >= TASK_ROW_CAP) break;
+    const head = document.createElement("div");
+    head.className = "tasks-note";
+    head.textContent = notePath.replace(/\.md$/, "");
+    head.title = notePath;
+    head.addEventListener("click", () => openNote(notePath));
+    list.appendChild(head);
+    for (const t of ts) {
+      if (rows++ >= TASK_ROW_CAP) break;
+      const row = document.createElement("label");
+      row.className = "tasks-row" + (t.checked ? " done" : "");
+      const box = document.createElement("input");
+      box.type = "checkbox"; box.checked = t.checked;
+      box.addEventListener("change", async () => {
+        box.disabled = true;
+        try {
+          await api("/api/tasks/toggle", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: t.notePath, line: t.lineNumber }) });
+          await loadTasks();
+        } catch (err) { box.disabled = false; box.checked = t.checked; addMsg("assistant", "Toggle failed: " + err.message, true); }
+      });
+      const txt = document.createElement("span");
+      txt.className = "t-text"; txt.textContent = t.text.replace(/\[\[([^\]|]+?)(?:\\?\|([^\]]+))?\]\]/g, (_, a, b) => b ?? a.replace(/^.*\//, ""));
+      row.append(box, txt);
+      const due = t.metadata.due;
+      if (due) {
+        const d = document.createElement("span");
+        const overdue = !t.checked && due < today;
+        d.className = "t-due" + (overdue ? " t-overdue" : "");
+        d.textContent = (overdue ? "⚠ " : "") + due;
+        d.title = overdue ? "Overdue" : "Due";
+        row.appendChild(d);
+      }
+      if (t.metadata.priority) { const p = document.createElement("span"); p.className = "t-prio"; p.textContent = "!".repeat(Math.min(3, t.metadata.priority)); row.appendChild(p); }
+      for (const c of t.metadata.contexts ?? []) { const x = document.createElement("span"); x.className = "t-ctx"; x.textContent = "@" + c; row.appendChild(x); }
+      list.appendChild(row);
+    }
+  }
+  if (shown.length > rows) {
+    const more = document.createElement("div");
+    more.className = "tasks-none";
+    more.textContent = "… " + (shown.length - rows) + " more — refine the filter.";
+    list.appendChild(more);
+  }
+}
+// Live updates: any note change refreshes the panel while it is showing.
+try {
+  const tasksEs = new EventSource("/api/events");
+  tasksEs.addEventListener("note-changed", () => { if (state.dock === "tasks") loadTasks(); });
+} catch { /* SSE unavailable: the panel still refreshes on open and after each toggle */ }
+// Open-task count in the tab badge from startup.
+setTimeout(() => api("/api/tasks").then((r) => { tasksState.items = r.tasks ?? []; $("tasksBadge").textContent = tasksState.items.filter((t) => !t.checked).length || ""; }).catch(() => {}), 1500);
 
 
 // ------------------------------------------------------------- approvals
@@ -4431,6 +4862,10 @@ const PAL_ACTIONS = [
   { label: "open approvals", sub: "a", glyph: "◔", run: openApprovalsUI },
   { label: "search the vault", sub: "/", glyph: "⌕", run: () => { if (state.mode === "zen") setMode("work"); if (document.body.classList.contains("exp-off")) $("expToggle").click(); $("expSearch").focus(); } },
   { label: "new note draft…", glyph: "✚", run: () => { switchDock("chat"); const i = $("chatInput"); i.value = "add "; i.focus(); } },
+  { label: "graph: toggle lines (hidden until a note is selected / always shown)", glyph: "╱", run: () => toggleCloudThreads() },
+  { label: "graph: spread out", glyph: "⊕", run: () => setCloudSpread(cloudSpread() * 1.25) },
+  { label: "graph: tighten", glyph: "⊖", run: () => setCloudSpread(cloudSpread() / 1.25) },
+  { label: "graph: reset spread", glyph: "↺", run: () => { try { localStorage.removeItem("vm-cloud-spread"); } catch {} cloud.spread = null; requestCloudFrame(); } },
   { label: "ingest files…", glyph: "⇲", run: () => { switchDock("approvals"); setTimeout(() => $("ingestPath")?.focus(), 50); } },
   { label: "sync now", glyph: "↻", run: async () => { try { const r = await api("/api/sync", { method: "POST" }); addMsg("assistant", `Synced: ${r.notes} notes, ${r.links} links.`); await refresh(); } catch (e) { addMsg("assistant", "Sync failed: " + e.message, true); } } },
   { label: "generate folder indexes", glyph: "▤", run: async () => { try { const r = await api("/api/index-folders", { method: "POST" }); addMsg("assistant", `Folder indexing: ${r.queued.length} queued, ${r.updated.length} refreshed, ${r.skipped.length} left alone.`); await refresh(); } catch (e) { addMsg("assistant", "Folder indexing failed: " + e.message, true); } } },
@@ -4662,6 +5097,10 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
   }
   else if (key === "a") openApprovalsUI();
+  else if (key === "l") toggleCloudThreads();
+  else if (key === "]") setCloudSpread(cloudSpread() * 1.25);
+  else if (key === "[") setCloudSpread(cloudSpread() / 1.25);
+  else if (key === "t") { if (state.mode === "zen") setZenChat(true); switchDock("tasks"); e.preventDefault(); }
   else if (key === "e" && state.mode !== "zen") $("expToggle").click();
   else if (key === "/") {
     e.preventDefault();
@@ -4845,6 +5284,7 @@ function renderNote({ relPath, content, note, error }) {
   body.appendChild(backlinksBlock(relPath));
   body.appendChild(outlineBlock());
   body.appendChild(unlinkedBlock(relPath));
+  body.appendChild(versionsBlock(relPath));
 }
 
 // In the chat "edited" branch, re-open the reader if it's the note being shown.

@@ -4,7 +4,7 @@ import path from "node:path";
 /** Extract [[wikilink]] targets, ignoring heading (#...) and alias (|...) parts. */
 export function extractWikilinks(markdown) {
   const targets = [];
-  const re = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/g;
+  const re = /\[\[([^\]|#\\]+)\\?(?:#[^\]|\\]*)?(?:\\?\|[^\]]*)?\]\]/g;
   let m;
   while ((m = re.exec(markdown)) !== null) {
     const t = m[1].trim();

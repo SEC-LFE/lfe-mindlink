@@ -64,3 +64,15 @@ CREATE INDEX IF NOT EXISTS idx_links_source ON links(source_note_id);
 CREATE INDEX IF NOT EXISTS idx_links_target ON links(target_note_id);
 CREATE INDEX IF NOT EXISTS idx_approval_status ON approval_queue(status);
 CREATE INDEX IF NOT EXISTS idx_note_versions_note ON note_versions(note_id, id DESC);
+
+-- Attachments (issue #53): files stored under .mindlink/assets/<encoded-note-path>/.
+CREATE TABLE IF NOT EXISTS assets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  filename TEXT NOT NULL,
+  rel_path TEXT NOT NULL UNIQUE,      -- relative to .mindlink/assets/
+  mime_type TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  created_at TEXT NOT NULL            -- ISO 8601
+);
+CREATE INDEX IF NOT EXISTS idx_assets_note ON assets(note_id);
