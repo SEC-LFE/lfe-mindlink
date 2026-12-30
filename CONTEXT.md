@@ -40,6 +40,24 @@ app — a Node engine (`engine/`), a web interface (`interface/`), and a Rust sh
 - **NoteMutation envelope** — the shared "mutate an existing note" primitive (ADR 001): one deep module `engine/src/core/noteMutation.js` owns the guard → mutate → re-sync contract via `mutateExisting(relPath, mutator)`. Every existing-note edit (setTags/setGroup/saveNote/editNote/autolinkNote/linkNotes + the reset allow-set) routes its path-escape + exists check and post-`sync()` through it, so the safety contract lives in one place. `absInsideVault` is the single strict escape predicate (rejects the vault root and traversal).
 - **engine facade / ctx** — the object the Engine hands each sub-controller (see `engine.js`). It exposes `vaultPath`, `db`, `settings`, `sync`, `adapter`, `groupsConfig`, `indexer`, plus the ADR 001 additions `noteGroup(relPath)` and `invalidateAdapter()`. Controllers resolve a note's group and drop the cached AI adapter *through ctx*, never via `ctx.engine` internals.
 
+- **cloud** — the immersive 3D view of the vault: every note is a dot, every link a **thread**.
+  Its *decisions* live in the **cloud model** (`interface/cloudModel.js`, pure, Node-tested);
+  `index.html` only paints.
+- **cloud model** — two steps. The **cloud context** (`buildCloudContext`) is rebuilt when the
+  graph, selection, focus, hover or filter changes: neighbourhoods, per-note **emphasis**, the
+  **centre**, which notes get a label. The **frame plan** (`planFrame`) runs every frame:
+  projection, which threads show, label placement and overlap culling.
+- **selected / focus / hover** — three distinct things, deliberately. **selected**: the note
+  selected in the app (survives closing the note card). **focus**: the note whose card is open
+  (closing the card clears it, and the emphasis with it). **hover**: the note under the pointer
+  (previews focus's emphasis when nothing is focused). Do not collapse them into one "selection".
+- **centre** — derived, never stored: the selected note if it exists, else the most-connected
+  real note. It is the keyboard entry point, not a user action.
+- **thread** — a drawn link in the cloud. Hidden until a note is selected or focused (then only
+  that note's threads show), unless "all lines" is on. Pending (unapproved) threads always show.
+- **emphasis** — how strongly a note is drawn: 1 in the focus's neighbourhood, 0.45 two hops
+  away, 0.12 receded or filtered out. A filter never dims the focus's neighbourhood or pending notes.
+
 ## Conventions the skills must follow
 
 - Follow the design system in `DESIGN.md`: one accent (teal) spent only on state, amber only
