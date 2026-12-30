@@ -1965,6 +1965,8 @@ import { buildCloudContext, planFrame, degreeMap, isHub } from "./cloudModel.js"
 import { createGroupsSection } from "./groupsView.js";
 import { createRootsSection, createHiddenFoldersSection, createRevealSection } from "./vaultView.js";
 import { createProviderSection, createWatcherSection, createEngineSection, createMaintenanceSection } from "./engineView.js";
+import { createSettingsHost } from "./settingsHost.js";
+import { createThemeSection } from "./themeView.js";
 
 // The shared shell (app.js) owns the API bridge, state, reader/chat/
 // approvals/tag-editor, hidden-group + hidden-folder visibility, and the
@@ -2387,7 +2389,7 @@ async function hideFolder(key) {
     applyHiddenFilter();
     renderExplorer();
     renderGraph();
-    if (state.stage === "settings") renderSettings();
+    if (state.stage === "settings") settingsHost.reloadAll(["hidden", "engine"]);
     addMsg("assistant", `${key || "(root)"}/ is now hidden (and everything under it) — reveal it again from Settings → Hidden folders, or the "hidden" toggle in the topbar.`);
   } catch (err) {
     addMsg("assistant", "Couldn't hide folder: " + err.message, true);
@@ -4037,92 +4039,70 @@ setTimeout(() => api("/api/tasks").then((r) => { tasksState.items = r.tasks ?? [
 // ------------------------------------------------------------- approvals
 
 // ------------------------------------------------------------- settings
-async function renderSettings() {
-  const body = $("settingsWrap");
-  body.innerHTML = "";
-  let settings = null;
-  try { settings = await api("/api/settings"); } catch {}
-  const g = state.graph?.counts ?? { notes: 0, links: 0 };
+// Sections live in a settingsHost so one can redraw without wiping the rest.
+// Rules: groupsModel / vaultModel / engineModel / themeModel (Node-tested).
+// DOM: groupsView / vaultView / engineView / themeView.
+const settingsHost = createSettingsHost($("settingsWrap"));
 
-  // --- theme (interface-local, works even with the engine offline)
-  const themeGroup = document.createElement("div");
-  themeGroup.className = "settings-group";
-  themeGroup.innerHTML = `
-    <div class="sg-label">theme</div>
-    <div class="theme-row">
-      <button class="ub mode" data-mode="dark">dark</button>
-      <button class="ub mode" data-mode="deep">deep field</button>
-      <button class="ub mode" data-mode="light">paper</button>
-    </div>
-    <div class="theme-row">
-      ${Object.entries(ACCENTS).map(([name, color]) =>
-        `<button class="ub swatch" data-accent="${name}" title="${name}" aria-label="accent: ${name}" style="background:${color}"></button>`).join("")}
-    </div>`;
-  const syncThemeUI = () => {
-    themeGroup.querySelectorAll(".mode").forEach((el) => {
-      el.classList.toggle("active", el.dataset.mode === theme.mode);
-      el.setAttribute("aria-pressed", String(el.dataset.mode === theme.mode));
-    });
-    themeGroup.querySelectorAll(".swatch").forEach((el) => {
-      el.classList.toggle("active", el.dataset.accent === theme.accent);
-      el.setAttribute("aria-pressed", String(el.dataset.accent === theme.accent));
-    });
+async function renderSettings() {
+  const token = settingsHost.begin();
+  // A full render shares one fetch per resource; a section reload (fresh) refetches.
+  const memo = {};
+  const once = (key, fresh, load) => (fresh ? load() : (memo[key] ??= load()));
+  const getSettings = (fresh) => once("settings", fresh, async () => { try { return await api("/api/settings"); } catch { return null; } });
+  const getGroups = (fresh) => once("groups", fresh, async () => { try { return await api("/api/groups"); } catch { return null; } });
+  const getHome = (fresh) => once("home", fresh, async () => { try { return (await api("/api/health")).home ?? ""; } catch { return ""; } });
+  const withSettings = (make) => async ({ fresh }) => {
+    const settings = await getSettings(fresh);
+    return settings ? make(settings) : null;
   };
-  themeGroup.querySelectorAll(".mode").forEach((el) =>
-    el.addEventListener("click", () => { theme.mode = el.dataset.mode; syncThemeUI(); }));
-  themeGroup.querySelectorAll(".swatch").forEach((el) =>
-    el.addEventListener("click", () => { theme.accent = el.dataset.accent; syncThemeUI(); }));
-  syncThemeUI();
-  body.appendChild(themeGroup);
+  const add = (id, build) => settingsHost.add(token, id, build);
+
+  const settings = await getSettings(false);
+
+  // theme (interface-local, works even with the engine offline)
+  await add("theme", async () => createThemeSection({ theme, accents: ACCENTS }));
 
   if (!settings) {
-    const offline = document.createElement("div");
-    offline.className = "settings-group";
-    offline.innerHTML = `<div class="sg-note">engine offline — provider and vault settings unavailable until it's back.</div>`;
-    body.appendChild(offline);
+    await add("offline", async () => {
+      const offline = document.createElement("div");
+      offline.className = "settings-group";
+      offline.innerHTML = `<div class="sg-note">engine offline — provider and vault settings unavailable until it's back.</div>`;
+      return offline;
+    });
     return;
   }
 
-  // --- AI provider, filesystem watcher. Rules: engineModel.js. DOM: engineView.js.
   const engineDeps = { api, addMsg, escHtml, refresh, openResetModal, confirm: (m) => confirm(m), address: API || location.origin };
-  body.appendChild(createProviderSection(engineDeps, settings));
-  body.appendChild(createWatcherSection(engineDeps, settings));
-
-  // --- link groups: groups.md stays the source of truth, but it's edited
-  // here as a FORM (groups + traits, folder defaults, link rules) that the
-  // engine serializes back to the file (POST /api/groups/config). The raw
-  // file editor is kept behind a toggle for hand-tuning.
-  // Rules: groupsModel.js (Node-tested). DOM: groupsView.js.
-  let groupsCfg = null;
-  try { groupsCfg = await api("/api/groups"); } catch {}
-  if (groupsCfg) {
-    body.appendChild(createGroupsSection({
-      api, state, addMsg, act, escHtml, openNote,
-      afterSave: async () => {
-        await refresh();
-        setTimeout(() => { if (state.stage === "settings") renderSettings(); }, 600);
-      },
-    }, groupsCfg));
-  }
-
-  // --- vault roots, hidden folders, system folders.
-  // Rules: vaultModel.js (Node-tested). DOM: vaultView.js.
-  let home = "";
-  try { home = (await api("/api/health")).home ?? ""; } catch {}
   const vaultDeps = {
     api, state, addMsg, escHtml, $, refresh,
-    rerender: renderSettings,
+    rerender: renderSettings, // switching root changes everything
+    reloadHidden: () => settingsHost.reloadAll(["hidden", "engine"]), // note counts change too
     renderExplorer, renderGraph, hideFolder, applyHiddenFilter,
     localHiddenFolders, setLocalHiddenFolders, clearPersistedPositions,
     storage: localStorage,
   };
-  body.appendChild(createRootsSection(vaultDeps, settings, home));
-  body.appendChild(createHiddenFoldersSection(vaultDeps, settings));
-  body.appendChild(createRevealSection(vaultDeps, settings));
 
-  // --- maintenance, then engine info + actions (order matches the page)
-  body.appendChild(createMaintenanceSection(engineDeps));
-  body.appendChild(createEngineSection(engineDeps, g));
+  await add("provider", withSettings((s) => createProviderSection(engineDeps, s)));
+  await add("watcher", withSettings((s) => createWatcherSection(engineDeps, s)));
+  await add("groups", async ({ fresh }) => {
+    const cfg = await getGroups(fresh);
+    return cfg ? createGroupsSection({
+      api, state, addMsg, act, escHtml, openNote,
+      afterSave: async () => {
+        await refresh();
+        setTimeout(() => { if (state.stage === "settings") settingsHost.reloadAll(["groups", "engine"]); }, 600);
+      },
+    }, cfg) : null;
+  });
+  await add("roots", async ({ fresh }) => {
+    const s = await getSettings(fresh);
+    return s ? createRootsSection(vaultDeps, s, await getHome(fresh)) : null;
+  });
+  await add("hidden", withSettings((s) => createHiddenFoldersSection(vaultDeps, s)));
+  await add("reveal", withSettings((s) => createRevealSection(vaultDeps, s)));
+  await add("maintenance", async () => createMaintenanceSection(engineDeps));
+  await add("engine", async () => createEngineSection(engineDeps, state.graph?.counts ?? { notes: 0, links: 0 }));
 }
 act($("rootChip"), () => switchStage("settings"));
 
