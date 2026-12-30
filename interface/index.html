@@ -1963,6 +1963,7 @@ import {
 } from "./app.js";
 import { buildCloudContext, planFrame, degreeMap, isHub } from "./cloudModel.js";
 import { createGroupsSection } from "./groupsView.js";
+import { createRootsSection, createHiddenFoldersSection, createRevealSection } from "./vaultView.js";
 
 // The shared shell (app.js) owns the API bridge, state, reader/chat/
 // approvals/tag-editor, hidden-group + hidden-folder visibility, and the
@@ -4181,239 +4182,20 @@ async function renderSettings() {
     }, groupsCfg));
   }
 
-  // --- vault roots: two saved choices, one active.
+  // --- vault roots, hidden folders, system folders.
+  // Rules: vaultModel.js (Node-tested). DOM: vaultView.js.
   let home = "";
   try { home = (await api("/api/health")).home ?? ""; } catch {}
-  const roots = {
-    device: localStorage.getItem("vm-root-device") || home,
-    vault: localStorage.getItem("vm-root-vault") || settings.vault,
+  const vaultDeps = {
+    api, state, addMsg, escHtml, $, refresh,
+    rerender: renderSettings,
+    renderExplorer, renderGraph, hideFolder, applyHiddenFilter,
+    localHiddenFolders, setLocalHiddenFolders, clearPersistedPositions,
+    storage: localStorage,
   };
-  if (!localStorage.getItem("vm-root-vault")) localStorage.setItem("vm-root-vault", roots.vault);
-
-  const rootsGroup = document.createElement("div");
-  rootsGroup.className = "settings-group";
-  const isDeviceRoot = settings.vault === roots.device;
-  rootsGroup.innerHTML = `
-    <div class="sg-label">vault</div>
-    <div class="button-row">
-      <button class="primary" id="useDevice">${isDeviceRoot ? "● device root" : "Use device root"}</button>
-      <button class="primary" id="useVault">${isDeviceRoot ? "Use personal vault" : "● personal vault"}</button>
-    </div>
-    <div class="sg-note">device root = one combined graph; personal vault = a subfolder inside it. Switching lasts until the engine restarts.</div>
-    <div class="root-edit">
-      <button id="editRoots" class="secondary">Change paths</button>
-      <div id="rootEditForm" class="hidden">
-        <div class="field">
-          <label for="root_device">device root</label>
-          <input type="text" id="root_device" value="${escHtml(roots.device)}">
-        </div>
-        <div class="field">
-          <label for="root_vault">personal vault</label>
-          <input type="text" id="root_vault" value="${escHtml(roots.vault)}">
-        </div>
-        <button id="saveRoots" class="secondary">Save paths</button>
-      </div>
-    </div>`;
-
-  const setRoot = async (p) => {
-    const deviceBtn = rootsGroup.querySelector("#useDevice");
-    const vaultBtn = rootsGroup.querySelector("#useVault");
-    deviceBtn.textContent = "Use device root";
-    vaultBtn.textContent = "Use personal vault";
-    deviceBtn.disabled = true;
-    vaultBtn.disabled = true;
-    const loadingBtn = document.createElement("button");
-    loadingBtn.className = "primary";
-    loadingBtn.textContent = "switching…";
-    rootsGroup.querySelector(".button-row").insertBefore(loadingBtn, deviceBtn);
-    try {
-      const r = await api("/api/vault", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: p }),
-      });
-      clearPersistedPositions();
-      state.selected = null;
-      state.expOpen = null;
-      $("topPath").innerHTML = `~/vault/`;
-      addMsg("assistant", `Switched root: ${r.vault}`);
-      await refresh();
-      renderSettings();
-    } catch (err) {
-      addMsg("assistant", "Couldn't switch root: " + err.message, true);
-    } finally {
-      loadingBtn.remove();
-      deviceBtn.disabled = false;
-      vaultBtn.disabled = false;
-    }
-  };
-
-  rootsGroup.querySelector("#useDevice").addEventListener("click", async () => {
-    await setRoot(roots.device);
-    rootsGroup.querySelector("#useDevice").textContent = "● device root";
-    rootsGroup.querySelector("#useVault").textContent = "Use personal vault";
-  });
-  rootsGroup.querySelector("#useVault").addEventListener("click", async () => {
-    await setRoot(roots.vault);
-    rootsGroup.querySelector("#useDevice").textContent = "Use device root";
-    rootsGroup.querySelector("#useVault").textContent = "● personal vault";
-  });
-
-  const editForm = rootsGroup.querySelector("#rootEditForm");
-  rootsGroup.querySelector("#editRoots").addEventListener("click", () => {
-    const visible = editForm.classList.toggle("hidden") === false;
-    rootsGroup.querySelector("#editRoots").textContent = visible ? "Hide paths" : "Change paths";
-  });
-  rootsGroup.querySelector("#saveRoots").addEventListener("click", async () => {
-    const deviceInput = rootsGroup.querySelector("#root_device");
-    const vaultInput = rootsGroup.querySelector("#root_vault");
-    const device = deviceInput.value.trim();
-    const vault = vaultInput.value.trim();
-    if (!device || !vault) return;
-    localStorage.setItem("vm-root-device", device);
-    localStorage.setItem("vm-root-vault", vault);
-    roots.device = device;
-    roots.vault = vault;
-    addMsg("assistant", `Saved paths: device=${device}; vault=${vault}`);
-  });
-
-  body.appendChild(rootsGroup);
-
-  // status-bar root chip mirrors the active root
-  const active = settings.vault === roots.device ? "1 · device root" : "2 · personal vault";
-  $("rootChip").textContent = `vault: ${active}`;
-
-  // --- hidden folders: vault-level (shared, .mindlink/settings.json) union
-  // local-only (this browser/device, localStorage) — see hideFolder() and
-  // the explorer's right-click menu. Suppression is full (explorer, search,
-  // graph, AI context) and gated by the same #hiddenToggle reveal as
-  // hidden-trait groups.
-  const hiddenGroup = document.createElement("div");
-  hiddenGroup.className = "settings-group";
-  const allFolderPaths = (state.rawGraph?.folders ?? []).slice().sort();
-  const vaultHidden = settings.hiddenFolders ?? [];
-  const localHidden = localHiddenFolders();
-  const folderRow = (key) => `
-    <div class="grp-row">
-      <span class="grp-name">${escHtml(key || "(root)")}/</span>
-      <button type="button" class="rm" data-key="${escHtml(key)}" aria-label="un-hide ${escHtml(key || "root")}">×</button>
-    </div>`;
-  hiddenGroup.innerHTML = `
-    <div class="sg-label">hidden folders</div>
-    <div class="sg-sub">this vault (shared via .mindlink/settings.json)</div>
-    <div id="hfVault">${vaultHidden.length ? vaultHidden.map((k) => folderRow(k)).join("") : `<div class="sg-note">none — right-click a folder in the explorer to hide it</div>`}</div>
-    <div class="sg-sub">this device only (local, doesn't travel with the vault)</div>
-    <div id="hfLocal">${localHidden.length ? localHidden.map((k) => folderRow(k)).join("") : `<div class="sg-note">none</div>`}</div>
-    <div class="grp-row" style="margin-top:8px;">
-      <select id="hfAddSelect" class="fit" aria-label="folder to hide"></select>
-      <button type="button" id="hfAddVault">Hide (vault)</button>
-      <button type="button" id="hfAddLocal" class="subtle">Hide (this device)</button>
-    </div>
-    <div class="sg-note">hiding is recursive — a hidden folder's whole subtree goes with it. All hidden folders reveal together via the "hidden" button in the topbar (session-only).</div>`;
-  const hfSelect = hiddenGroup.querySelector("#hfAddSelect");
-  const hiddenNow = new Set([...vaultHidden, ...localHidden]);
-  const candidates = allFolderPaths.filter((f) => !hiddenNow.has(f));
-  hfSelect.innerHTML = candidates.length
-    ? candidates.map((f) => `<option value="${escHtml(f)}">${escHtml(f)}/</option>`).join("")
-    : `<option value="">no foldable folders</option>`;
-  hfSelect.disabled = !candidates.length;
-  hiddenGroup.querySelector("#hfAddVault").addEventListener("click", () => hfSelect.value && hideFolder(hfSelect.value));
-  hiddenGroup.querySelector("#hfAddLocal").addEventListener("click", () => {
-    if (!hfSelect.value) return;
-    setLocalHiddenFolders([...localHiddenFolders(), hfSelect.value]);
-    applyHiddenFilter();
-    renderExplorer();
-    renderGraph();
-    renderSettings();
-  });
-  hiddenGroup.querySelectorAll("#hfVault .rm").forEach((btn) =>
-    btn.addEventListener("click", async () => {
-      try {
-        const r = await api("/api/folders/hidden", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ hiddenFolders: vaultHidden.filter((k) => k !== btn.dataset.key) }),
-        });
-        if (state.rawGraph) state.rawGraph.hiddenFolders = r.hiddenFolders;
-        applyHiddenFilter();
-        renderExplorer();
-        renderGraph();
-        renderSettings();
-      } catch (err) {
-        addMsg("assistant", "Couldn't un-hide folder: " + err.message, true);
-      }
-    })
-  );
-  hiddenGroup.querySelectorAll("#hfLocal .rm").forEach((btn) =>
-    btn.addEventListener("click", () => {
-      setLocalHiddenFolders(localHiddenFolders().filter((k) => k !== btn.dataset.key));
-      applyHiddenFilter();
-      renderExplorer();
-      renderGraph();
-      renderSettings();
-    })
-  );
-  body.appendChild(hiddenGroup);
-
-  // --- reveal system folders: dot-folders (and, on Windows, real
-  // attribute-hidden folders) are invisible to the vault walk by default —
-  // this is an explicit, opt-in scan (see engine listHiddenCandidates /
-  // scanHiddenCandidates) that lets you selectively bring one into the
-  // index, same as any other folder, from then on.
-  const revealGroup = document.createElement("div");
-  revealGroup.className = "settings-group";
-  const revealedNow = new Set(settings.revealedFolders ?? []);
-  revealGroup.innerHTML = `
-    <div class="sg-label">system / hidden folders</div>
-    <div class="sg-note">dot-folders (and real Windows-hidden folders) are never indexed or shown unless you reveal them here. Revealing indexes their notes like any other folder — click again to hide them.</div>
-    <button type="button" id="scanHidden" style="margin-top:8px;">Scan for hidden folders</button>
-    <div id="hiddenCandidates" style="margin-top:8px; display:flex; flex-wrap:wrap; gap:5px;"></div>`;
-  revealGroup.querySelector("#scanHidden").addEventListener("click", async (e) => {
-    const btn = e.currentTarget;
-    const out = revealGroup.querySelector("#hiddenCandidates");
-    btn.textContent = "scanning…";
-    btn.disabled = true;
-    try {
-      const { candidates } = await api("/api/folders/hidden-candidates");
-      out.innerHTML = "";
-      if (!candidates.length) {
-        out.innerHTML = `<div class="sg-note">no hidden folders found</div>`;
-      }
-      for (const c of candidates) {
-        const chip = document.createElement("span");
-        chip.className = "tgt-chip" + (revealedNow.has(c) ? " on" : "");
-        chip.textContent = c;
-        chip.title = revealedNow.has(c) ? "click to hide again" : "click to reveal (indexes its notes)";
-        chip.addEventListener("click", async () => {
-          const next = revealedNow.has(c)
-            ? [...revealedNow].filter((f) => f !== c)
-            : [...revealedNow, c];
-          try {
-            const r = await api("/api/folders/revealed", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ revealedFolders: next }),
-            });
-            revealedNow.clear();
-            for (const f of r.revealedFolders) revealedNow.add(f);
-            chip.classList.toggle("on", revealedNow.has(c));
-            chip.title = revealedNow.has(c) ? "click to hide again" : "click to reveal (indexes its notes)";
-            await refresh();
-            renderExplorer();
-          } catch (err) {
-            addMsg("assistant", "Couldn't update revealed folders: " + err.message, true);
-          }
-        });
-        out.appendChild(chip);
-      }
-    } catch (err) {
-      out.innerHTML = `<div class="sg-note">scan failed: ${escHtml(err.message)}</div>`;
-    } finally {
-      btn.textContent = "Scan for hidden folders";
-      btn.disabled = false;
-    }
-  });
-  body.appendChild(revealGroup);
+  body.appendChild(createRootsSection(vaultDeps, settings, home));
+  body.appendChild(createHiddenFoldersSection(vaultDeps, settings));
+  body.appendChild(createRevealSection(vaultDeps, settings));
 
   // --- engine info + maintenance
   const infoGroup = document.createElement("div");
