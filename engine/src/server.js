@@ -6,6 +6,8 @@ import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { parseMultipart } from "./core/multipart.js";
+import { MAX_ASSET_BYTES } from "./core/assets.js";
 import { fileURLToPath } from "node:url";
 import { Engine } from "./core/engine.js";
 import { matchRoute } from "./api-contract.js";
@@ -255,6 +257,56 @@ export function startServer(vaultPath, { port = 7440, host = "127.0.0.1", noWatc
         const { path: notePath } = await readBody(req);
         if (!notePath) return json(res, 400, { error: "path is required" });
         return json(res, 200, engine.autolinkNote(notePath));
+      },
+      async UPLOAD() {
+        const ct = req.headers["content-type"] ?? "";
+        if (!/^multipart\/form-data/i.test(ct)) return json(res, 400, { error: "Expected multipart/form-data" });
+        const limit = MAX_ASSET_BYTES + 64 * 1024;
+        const chunks = []; let size = 0, tooBig = false;
+        await new Promise((resolve, reject) => {
+          req.on("data", (c) => { size += c.length; if (size > limit) tooBig = true; else chunks.push(c); });
+          req.on("end", resolve); req.on("error", reject);
+        });
+        if (tooBig) return json(res, 413, { error: `File too large (max ${MAX_ASSET_BYTES / 1024 / 1024} MB)` });
+        let parts;
+        try { parts = parseMultipart(Buffer.concat(chunks), ct); } catch (err) { return json(res, 400, { error: err.message }); }
+        const note = parts.find((p) => p.name === "note")?.data.toString("utf8").trim();
+        const file = parts.find((p) => p.name === "file" && p.filename !== null);
+        if (!note || !file) return json(res, 400, { error: "note and file fields are required" });
+        try { return json(res, 200, engine.saveAsset(note, file.filename, file.data)); }
+        catch (err) { return json(res, 400, { error: err.message }); }
+      },
+      NOTE_ASSETS() {
+        const relPath = url.searchParams.get("path") ?? "";
+        if (!relPath) return json(res, 400, { error: "path is required" });
+        return json(res, 200, { assets: engine.listAssets(relPath) });
+      },
+      ASSET_GET(matched) {
+        let rel;
+        try { rel = decodeURIComponent(matched.params.rel); } catch { return json(res, 400, { error: "Bad asset path" }); }
+        const a = engine.resolveAsset(rel);
+        if (!a) return json(res, 404, { error: "No such asset" });
+        res.writeHead(200, {
+          "Content-Type": a.mime,
+          "Cache-Control": "private, max-age=3600",
+          "X-Content-Type-Options": "nosniff",
+          // Uploaded SVG/PDF must never run script if opened directly.
+          "Content-Security-Policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox",
+        });
+        return res.end(fs.readFileSync(a.abs));
+      },
+      TASKS() {
+        const all = url.searchParams.get("all");
+        return json(res, 200, { tasks: engine.scanTasks({ all: all === "1" || all === "true" }) });
+      },
+      async TASK_TOGGLE() {
+        const { path: notePath, line } = await readBody(req);
+        if (!notePath || !Number.isInteger(Number(line))) return json(res, 400, { error: "path and integer line are required" });
+        try {
+          const r = engine.toggleTask(notePath, Number(line));
+          engine.emit("note-changed", { path: notePath });
+          return json(res, 200, r);
+        } catch (err) { return json(res, 400, { error: err.message }); }
       },
       TRASH() { return json(res, 200, { items: engine.listTrash() }); },
       TEMPLATES() { return json(res, 200, { templates: engine.listTemplates() }); },

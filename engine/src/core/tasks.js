@@ -100,7 +100,12 @@ export class Tasks {
    * @returns {{changed: boolean, checked: boolean|null}}
    */
   toggleTask(relPath, lineNumber) {
-    const fullPath = path.join(this.vaultPath, relPath);
+    const root = path.resolve(this.vaultPath);
+    const fullPath = path.resolve(root, relPath);
+    if (fullPath !== root && !fullPath.startsWith(root + path.sep)) {
+      throw new Error(`Path escapes the vault: ${relPath}`);
+    }
+    if (!relPath.toLowerCase().endsWith(".md")) throw new Error(`Not a note: ${relPath}`);
     const content = fs.readFileSync(fullPath, "utf-8");
     const lines = content.split("\n");
     const idx = lineNumber - 1;

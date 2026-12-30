@@ -4,7 +4,7 @@
 // shell as the offline fallback UI (the page's own offline banner shows).
 "use strict";
 
-const VERSION = "mindlink-v3";
+const VERSION = "mindlink-v4";
 const SHELL = [
   "./",
   "./index.html",
@@ -17,6 +17,7 @@ const SHELL = [
   "./icons/icon-128.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
+  "./lib/codemirror/mindlink-cm.js",
   "./lib/katex/katex.min.css",
   "./lib/katex/katex.min.js",
   "./lib/katex/auto-render.min.js",

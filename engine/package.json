@@ -11,7 +11,7 @@
     "dev": "node src/sidecar.js",
     "cli": "node src/cli.js",
     "build": "node scripts/package-engine.mjs",
-    "test": "node --test src/**/*.test.js"
+    "test": "node --test \"src/**/*.test.js\""
   },
   "pkg": {
     "assets": [

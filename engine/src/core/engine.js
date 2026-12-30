@@ -31,6 +31,7 @@ import { Lifecycle } from "./lifecycle.js";
 import { Tasks } from "./tasks.js";
 import { Templates } from "./templates.js";
 import { Versions } from "./versions.js";
+import { Assets } from "./assets.js";
 
 export class Engine {
   /**
@@ -108,6 +109,7 @@ export class Engine {
     this.notes = new NoteEdit(ctx);
     this.templates = new Templates(ctx);
     this.versions = new Versions(ctx);
+    this.assets = new Assets(ctx);
     // Issue #18 / #27: expose the in-process event bus on the Engine itself
     // (the ctx facade already wires on/off/emit to this same emitter) so the
     // HTTP bridge can subscribe to note-changed / approvals for SSE push.
@@ -227,6 +229,11 @@ export class Engine {
   getNoteVersions(path, opts) { return this.versions.listVersions(path, opts); }
   getNoteVersion(id) { return this.versions.getVersion(id); }
   restoreNoteVersion(id) { return this.versions.restoreVersion(id); }
+
+  // ---- Attachments: delegated to the Assets controller (issue #53) ----
+  saveAsset(notePath, filename, buf) { return this.assets.saveAsset(notePath, filename, buf); }
+  listAssets(notePath) { return this.assets.listAssets(notePath); }
+  resolveAsset(relPath) { return this.assets.resolveAsset(relPath); }
   // ---- Approval queue: delegated to the ApprovalQueue controller (issue #8) ----
   listApprovals(status = "pending") { return this.approvals.listApprovals(status); }
   getApproval(id) { return this.approvals.getApproval(id); }

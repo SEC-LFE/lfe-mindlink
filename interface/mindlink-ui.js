@@ -215,8 +215,26 @@
     const fm = raw.match(/^---\n[\s\S]*?\n---\n?/);
     if (fm) body = raw.slice(fm[0].length);
 
+    // Inline formatting shared by paragraphs, list items, table cells and callouts.
+    const inl = (t) => t
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+      .replace(/\[\[([^\]|#\\]+)\\?(?:#[^\]|\\]*)?(?:\\?\|([^\]]+))?\]\]/g,
+        (_, t2, alias) => `<span class="wl" role="link" tabindex="0" data-target="${t2.trim().replace(/"/g, "&quot;")}">${alias ?? t2.trim()}</span>`)
+      .replace(/!\[([^\]]*)\]\((\/assets\/[^\s)"']+)\)/g, '<img class="md-img" src="$2" alt="$1" loading="lazy">')
+      .replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/assets\/)[^\s)"']+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+      .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?![*\w])/g, "$1<i>$2</i>");
+    // Split a table row on unescaped pipes, keeping [[a\|b]] wikilinks intact.
+    const cells = (row) => {
+      const keep = [];
+      const masked = row.replace(/\[\[[^\]]*\]\]/g, (m) => { keep.push(m); return "\u0000" + (keep.length - 1) + "\u0000"; });
+      return masked.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/)
+        .map((c) => c.trim().replace(/\\\|/g, "|").replace(/\u0000(\d+)\u0000/g, (_, i) => keep[+i]));
+    };
+    const lines = esc(body).split("\n");
     let html = "", inList = false, inCode = false;
-    for (const line of esc(body).split("\n")) {
+    for (let li = 0; li < lines.length; li++) {
+      const line = lines[li];
       if (line.startsWith("```")) {
         if (inList) { html += "</ul>"; inList = false; }
         inCode = !inCode;
@@ -231,11 +249,61 @@
         continue;
       }
       if (inCode) { html += line + "\n"; continue; }
-      let l = line
-        .replace(/`([^`]+)`/g, "<code>$1</code>")
-        .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
-        .replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g,
-          (_, t, alias) => `<span class="wl" role="link" tabindex="0" data-target="${t.trim().replace(/"/g, "&quot;")}">${alias ?? t.trim()}</span>`);
+
+      // Table: header row + |---| separator, then body rows.
+      if (/^\s*\|.*\|\s*$/.test(line) && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(lines[li + 1] ?? "")) {
+        if (inList) { html += "</ul>"; inList = false; }
+        const head = cells(line);
+        html += "<table><thead><tr>" + head.map((c) => `<th>${inl(c)}</th>`).join("") + "</tr></thead><tbody>";
+        li += 2;
+        while (li < lines.length && /^\s*\|.*\|\s*$/.test(lines[li])) {
+          html += "<tr>" + cells(lines[li]).map((c) => `<td>${inl(c)}</td>`).join("") + "</tr>";
+          li++;
+        }
+        li--;
+        html += "</tbody></table>";
+        continue;
+      }
+      // Blockquote / Obsidian callout (> [!type] Title).
+      if (/^&gt;/.test(line)) {
+        if (inList) { html += "</ul>"; inList = false; }
+        const q = [];
+        while (li < lines.length && /^&gt;/.test(lines[li])) { q.push(lines[li].replace(/^&gt;\s?/, "")); li++; }
+        li--;
+        const co = q[0].match(/^\[!(\w+)\][+-]?\s*(.*)$/);
+        if (co) {
+          const type = co[1].toLowerCase();
+          html += `<blockquote class="callout callout-${type}"><div class="callout-title">${inl(co[2] || co[1])}</div>${q.slice(1).map((x) => `<div>${inl(x)}</div>`).join("")}</blockquote>`;
+        } else {
+          html += "<blockquote>" + q.map((x) => `<div>${inl(x)}</div>`).join("") + "</blockquote>";
+        }
+        continue;
+      }
+      if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) {
+        if (inList) { html += "</ul>"; inList = false; }
+        html += "<hr>";
+        continue;
+      }
+      // Ordered list item (1. foo) and task items (- [ ] / - [x]).
+      const ol = line.match(/^(\s*)\d+[.)] (.*)$/);
+      if (ol) {
+        if (!inList) { html += "<ul class=\"ol\">"; inList = true; }
+        html += `<li style="margin-left:${ol[1].length * 6}px">${inl(ol[2])}</li>`;
+        continue;
+      }
+      const task = line.match(/^(\s*)[-*] \[([ xX])\] (.*)$/);
+      if (task) {
+        if (!inList) { html += "<ul>"; inList = true; }
+        html += `<li class="task" style="margin-left:${task[1].length * 6}px"><input type="checkbox" disabled${task[2] === " " ? "" : " checked"}> ${inl(task[3])}</li>`;
+        continue;
+      }
+      const nested = line.match(/^(\s+)[-*] (.*)$/);
+      if (nested) {
+        if (!inList) { html += "<ul>"; inList = true; }
+        html += `<li style="margin-left:${nested[1].length * 6}px">${inl(nested[2])}</li>`;
+        continue;
+      }
+      let l = inl(line);
       if (/^- /.test(l)) {
         if (!inList) { html += "<ul>"; inList = true; }
         html += `<li>${l.slice(2)}</li>`;
@@ -313,7 +381,28 @@
     };
   }
 
+  // Line diff (LCS) for the version-history view. Returns [{type: "same"|"add"|"del", text}].
+  function lineDiff(a, b) {
+    const x = a.split("\n"), y = b.split("\n");
+    const n = x.length, m = y.length;
+    const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--)
+      for (let j = m - 1; j >= 0; j--)
+        dp[i][j] = x[i] === y[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    const out = [];
+    let i = 0, j = 0;
+    while (i < n && j < m) {
+      if (x[i] === y[j]) { out.push({ type: "same", text: x[i] }); i++; j++; }
+      else if (dp[i + 1][j] >= dp[i][j + 1]) out.push({ type: "del", text: x[i++] });
+      else out.push({ type: "add", text: y[j++] });
+    }
+    while (i < n) out.push({ type: "del", text: x[i++] });
+    while (j < m) out.push({ type: "add", text: y[j++] });
+    return out;
+  }
+
   window.MindlinkUI = {
+    lineDiff,
     hash01,
     seedPos,
     forceLayout,

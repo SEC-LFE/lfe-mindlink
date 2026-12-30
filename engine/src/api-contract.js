@@ -74,6 +74,15 @@ export const API_ROUTES = {
   VERSION_RESTORE: { method: "POST", path: "/api/note/versions/:id/restore", pattern: "^/api/note/versions/(?<id>\\d+)/restore$",
                      desc: "Restore a note from a version (snapshots current first)" },
 
+  // ── Attachments (issue #53): images/PDFs stored under .mindlink/assets ──
+  UPLOAD:          { method: "POST", path: "/api/upload",       desc: "Upload an attachment (multipart: note + file); returns {url, markdown}", params: ["note", "file"] },
+  NOTE_ASSETS:     { method: "GET",  path: "/api/note/assets",  desc: "List attachments of a note", params: ["path"] },
+  ASSET_GET:       { method: "GET",  path: "/assets/:rel", pattern: "^/assets/(?<rel>.+)$", desc: "Serve an uploaded attachment" },
+
+  // ── Tasks (issue #66): checkbox scan + toggle for the interface panel ──
+  TASKS:           { method: "GET",  path: "/api/tasks",        desc: "All checkbox tasks across active notes (?all=1 includes archived)", params: ["all"] },
+  TASK_TOGGLE:     { method: "POST", path: "/api/tasks/toggle", desc: "Toggle the checkbox on a 1-indexed line of a note", params: ["path", "line"] },
+
   // ── Templates (issue #47): structure guidance for AI drafting ──────────
   TEMPLATES:       { method: "GET",  path: "/api/templates", desc: "List template names in .mindlink/templates" },
   TEMPLATE_GET:    { method: "GET",  path: "/api/templates/:name", pattern: "^/api/templates/(?<name>[^/]+)$",

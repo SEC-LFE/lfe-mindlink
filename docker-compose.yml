@@ -1,0 +1,15 @@
+services:
+  mindlink:
+    build: .
+    container_name: lfe-mindlink
+    ports:
+      - "127.0.0.1:7440:7440"   # localhost only: the bridge has no auth
+    volumes:
+      - ../BTL1-Vault:/vault
+      - mindlink-model-cache:/app/node_modules/@xenova/transformers/.cache
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped
+volumes:
+  mindlink-model-cache:
