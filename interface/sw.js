@@ -4,7 +4,7 @@
 // shell as the offline fallback UI (the page's own offline banner shows).
 "use strict";
 
-const VERSION = "mindlink-v5";
+const VERSION = "mindlink-v6";
 const SHELL = [
   "./",
   "./index.html",
@@ -12,6 +12,8 @@ const SHELL = [
   "./app.js",
   "./graphModel.js",
   "./cloudModel.js",
+  "./groupsModel.js",
+  "./groupsView.js",
   "./fonts/inter-latin.woff2",
   "./fonts/jetbrains-mono-latin.woff2",
   "./manifest.json",
