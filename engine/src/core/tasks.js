@@ -7,6 +7,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { mutateExisting } from "./noteMutation.js";
 
 const TASK_RE = /^(\s*)-\s*\[([ xX])\]\s*(.+)$/;
 
@@ -100,27 +101,23 @@ export class Tasks {
    * @returns {{changed: boolean, checked: boolean|null}}
    */
   toggleTask(relPath, lineNumber) {
-    const root = path.resolve(this.vaultPath);
-    const fullPath = path.resolve(root, relPath);
-    if (fullPath !== root && !fullPath.startsWith(root + path.sep)) {
-      throw new Error(`Path escapes the vault: ${relPath}`);
-    }
     if (!relPath.toLowerCase().endsWith(".md")) throw new Error(`Not a note: ${relPath}`);
-    const content = fs.readFileSync(fullPath, "utf-8");
-    const lines = content.split("\n");
-    const idx = lineNumber - 1;
-    if (idx < 0 || idx >= lines.length) {
-      throw new Error(`Line ${lineNumber} out of range in ${relPath} (${lines.length} lines)`);
-    }
-    const m = lines[idx].match(TASK_RE);
-    if (!m) {
-      throw new Error(`Line ${lineNumber} in ${relPath} is not a task checkbox`);
-    }
-    const nowChecked = !(m[2] === "x" || m[2] === "X");
-    lines[idx] = `${m[1]}- [${nowChecked ? "x" : " "}] ${m[3]}`;
-    fs.writeFileSync(fullPath, lines.join("\n"), "utf-8");
-    // Invalidate index cache so next listNotes sees up-to-date file state
-    this.ctx.indexer.invalidate();
-    return { changed: true, checked: nowChecked };
+    // ADR 001: guard + mutate + sync + note-changed all live in the shared
+    // envelope. Validation runs inside the mutator, before anything is written.
+    return mutateExisting(this.ctx, relPath, ({ abs }) => {
+      const lines = fs.readFileSync(abs, "utf-8").split("\n");
+      const idx = lineNumber - 1;
+      if (idx < 0 || idx >= lines.length) {
+        throw new Error(`Line ${lineNumber} out of range in ${relPath} (${lines.length} lines)`);
+      }
+      const m = lines[idx].match(TASK_RE);
+      if (!m) throw new Error(`Line ${lineNumber} in ${relPath} is not a task checkbox`);
+      const nowChecked = !(m[2] === "x" || m[2] === "X");
+      lines[idx] = `${m[1]}- [${nowChecked ? "x" : " "}] ${m[3]}`;
+      // Issue #57: snapshot so a toggle is reversible from the version history.
+      this.ctx.versions?.snapshot(relPath, "manual");
+      fs.writeFileSync(abs, lines.join("\n"), "utf-8");
+      return { changed: true, checked: nowChecked };
+    });
   }
 }

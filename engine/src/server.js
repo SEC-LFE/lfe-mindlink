@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { Engine } from "./core/engine.js";
 import { matchRoute } from "./api-contract.js";
 import { createMcpHandler } from "./mcp.js";
+import { checkRequest, corsHeaders } from "./core/originGuard.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const INTERFACE_DIR = path.resolve(__dirname, "../../interface");
@@ -25,11 +26,8 @@ function json(res, status, data) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
     "Content-Type": "application/json",
-    // The Tauri webview loads from its own origin (e.g. tauri://localhost),
-    // so the bridge must allow cross-origin calls. Bound to 127.0.0.1 only.
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "Content-Type",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    // CORS headers are set per request by the origin guard (originGuard.js):
+    // echoed only for an allowed Origin, never "*".
   });
   res.end(body);
 }
@@ -66,6 +64,13 @@ export function startServer(vaultPath, { port = 7440, host = "127.0.0.1", noWatc
   const mcpHandler = createMcpHandler(engine);
 
   const server = http.createServer(async (req, res) => {
+    // Trust boundary: runs before anything else (see originGuard.js).
+    const guard = checkRequest(req);
+    if (!guard.ok) {
+      res.writeHead(guard.status, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ error: guard.error }));
+    }
+    for (const [k, v] of Object.entries(corsHeaders(guard.corsOrigin))) res.setHeader(k, v);
     const url = new URL(req.url, `http://${req.headers.host}`);
     const route = `${req.method} ${url.pathname}`;
     // Route handlers keyed by API_ROUTES key.
@@ -304,7 +309,6 @@ export function startServer(vaultPath, { port = 7440, host = "127.0.0.1", noWatc
         if (!notePath || !Number.isInteger(Number(line))) return json(res, 400, { error: "path and integer line are required" });
         try {
           const r = engine.toggleTask(notePath, Number(line));
-          engine.emit("note-changed", { path: notePath });
           return json(res, 200, r);
         } catch (err) { return json(res, 400, { error: err.message }); }
       },
