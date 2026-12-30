@@ -1961,6 +1961,7 @@ import {
   renderApprovals, mdToHtml, resolveWikilinkUI, followWikilink, noteTagsEditor, openNote,
   addMsg, sendChat, initApp,
 } from "./app.js";
+import { buildCloudContext, planFrame, degreeMap, isHub } from "./cloudModel.js";
 
 // The shared shell (app.js) owns the API bridge, state, reader/chat/
 // approvals/tag-editor, hidden-group + hidden-folder visibility, and the
@@ -2583,6 +2584,7 @@ const cloud = {
   labels: new Map(),                 // id -> label <button>
   threads: null,                     // "selected" | "all" (null = read from storage)
   spread: null,                      // position scale (null = auto from vault size; see cloudSpread)
+  ctx: null,                         // pure cloud context (cloudModel.js); see cloudCtx()
   proj: new Map(),                   // id -> projected {x,y,r,s,a,n} this frame
   cam: { yaw: -0.6, pitch: 0.16, dist: 640, tx: 0, ty: 0, tz: 0 },
   anim: null, hover: null, focus: null, centerId: null,
@@ -2775,11 +2777,7 @@ function renderGraph() {
   cloud.nodes = nodes;
   cloud.byId = new Map(nodes.map((n) => [n.id, n]));
   cloud.edges = edges;
-  cloud.degree = new Map();
-  for (const e of edges) {
-    cloud.degree.set(e.a, (cloud.degree.get(e.a) || 0) + 1);
-    cloud.degree.set(e.b, (cloud.degree.get(e.b) || 0) + 1);
-  }
+  cloud.degree = degreeMap(edges);
   rebuildSections();
   renderLegend();
 
@@ -2818,9 +2816,6 @@ function renderGraph() {
   const fresh = nodes.every((n) => !state.positions.has(n.id));
   if (fresh) fitCloud();
   const valid = new Set(nodes.map((n) => n.id));
-  cloud.centerId = state.selected && valid.has(state.selected)
-    ? state.selected
-    : nodes.filter((n) => !n.pending).sort((a, b) => (cloud.degree.get(b.id) || 0) - (cloud.degree.get(a.id) || 0))[0]?.id;
   if (cloud.focus && !valid.has(cloud.focus)) closeNoteCard();
   if (cloud.hover && !valid.has(cloud.hover)) cloud.hover = null;
   computeFocusEmphasis(); // links may have changed around the focused note
@@ -2834,18 +2829,9 @@ function renderGraph() {
 const MAX_LABELS = 320;
 function syncLabels() {
   const wrap = $("cloudLabels");
-  let labelled = cloud.nodes;
-  if (cloud.nodes.length > MAX_LABELS) {
-    const keep = new Set(cloud.nodes.filter((n) => n.pending).map((n) => n.id));
-    if (cloud.centerId) keep.add(cloud.centerId);
-    if (state.selected) keep.add(state.selected);
-    if (cloud.focusN1) for (const id of cloud.focusN1) keep.add(id);
-    [...cloud.nodes]
-      .sort((a, b) => (cloud.degree.get(b.id) || 0) - (cloud.degree.get(a.id) || 0))
-      .slice(0, MAX_LABELS - keep.size)
-      .forEach((n) => keep.add(n.id));
-    labelled = cloud.nodes.filter((n) => keep.has(n.id));
-  }
+  const cc = cloudCtx();
+  const inSubset = new Set(cc.labelIds);
+  const labelled = cloud.nodes.filter((n) => inSubset.has(n.id));
   const want = new Set(labelled.map((n) => n.id));
   for (const [id, el] of cloud.labels) {
     if (!want.has(id)) { el.remove(); cloud.labels.delete(id); }
@@ -2864,7 +2850,7 @@ function syncLabels() {
     el.textContent = n.label;
     el.title = n.pending ? `pending approval: ${n.queue.proposed_path}` : n.id;
     el.classList.toggle("pending", n.pending);
-    if ((cloud.degree.get(n.id) || 0) >= 5 && !n.pending) el.dataset.hub = "1";
+    if (isHub(cc, n.id)) el.dataset.hub = "1";
     else delete el.dataset.hub;
   }
   updateLabelClasses();
@@ -2919,46 +2905,28 @@ function drawCloud() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
   const cam = cloud.cam, m = cloud.mat;
-  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
-  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
-  const F = 640;
-
-  const proj = new Map();
-  const spr = cloudSpread();
-  for (const n of cloud.nodes) {
-    const p = state.positions.get(n.id);
-    if (!p) continue;
-    const x0 = (p.x - cam.tx) * spr, y0 = (p.y - cam.ty) * spr, z0 = (p.z - cam.tz) * spr;
-    const x1 = x0 * cy + z0 * sy, z1 = -x0 * sy + z0 * cy;
-    const y2 = y0 * cp - z1 * sp, z2 = y0 * sp + z1 * cp;
-    const zc = z2 + cam.dist;
-    if (zc < 60) continue;
-    const s = F / zc;
-    const deg = cloud.degree.get(n.id) || 0;
-    // Reference sizing: degree on a log curve, so hubs grow but never balloon.
-    const rBase = 3 + Math.log1p(deg) / Math.log1p(24) * 7;
-    const a = 1 - 0.78 * Math.max(0, Math.min(1, (zc - (cam.dist - 280)) / 560));
-    proj.set(n.id, { x: W / 2 + x1 * s, y: H / 2 + y2 * s, r: rBase * s, s, a, n });
-  }
+  // Everything that decides WHAT is drawn (projection, thread visibility, label
+  // placement) lives in cloudModel.js; this function only paints the plan.
+  const cc = cloudCtx();
+  const activeEl = document.activeElement;
+  const plan = planFrame(cc, {
+    positions: state.positions, cam, W, H, spread: cloudSpread(), threadsAll: cloudThreadsAll(),
+    selected: state.selected, focus: cloud.focus, hover: cloud.hover,
+    activeLabelId: activeEl && cloud.labels.get(activeEl.dataset?.id) === activeEl ? activeEl.dataset.id : null,
+    labels: [...cloud.labels].map(([id, el]) => ({ id, text: el.textContent })),
+  });
+  const proj = plan.nodes;
   cloud.proj = proj;
   const secOf = (id) => (id.includes("/") ? cloud.sectionOf.get(id.split("/")[0]) : null) ?? null;
 
-  // threads: near-invisible until they touch the live node; when a note is
-  // centralized (selected/hovered), threads outside its neighborhood recede.
+  // threads: the plan already decided which exist (hidden until a note is
+  // selected/focused, unless "all lines" is on); this only maps kind -> style.
   ctx.lineWidth = 1;
-  const showAllThreads = cloudThreadsAll();
-  for (const e of cloud.edges) {
-    const a = proj.get(e.a), b = proj.get(e.b);
-    if (!a || !b) continue;
-    const da = Math.min(a.a, b.a);
-    const em = Math.min(emphOf(e.a), emphOf(e.b));
-    const hot = !e.pending && [e.a, e.b].some((id) => id === cloud.hover || id === cloud.focus || id === cloud.centerId);
-    // Threads stay invisible until a note is selected/focused; then only its own lines show.
-    if (!e.pending && !showAllThreads && ![e.a, e.b].some((id) => id === cloud.focus || id === state.selected)) continue;
-    if (e.pending) { ctx.setLineDash([4, 4]); ctx.strokeStyle = colA(m.warn, 0.5 * da * Math.max(em, 0.35)); }
-    else if (hot && em === 1) { ctx.strokeStyle = colA(m.accentDim, 0.85 * da); ctx.lineWidth = 1.4; }
-    else ctx.strokeStyle = colA(m.ink, (m.paper ? 0.15 : 0.1) * da * em);
-    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  for (const t of plan.threads) {
+    if (t.kind === "pending") { ctx.setLineDash([4, 4]); ctx.strokeStyle = colA(m.warn, 0.5 * t.da * Math.max(t.em, 0.35)); }
+    else if (t.kind === "hot") { ctx.strokeStyle = colA(m.accentDim, 0.85 * t.da); ctx.lineWidth = 1.4; }
+    else ctx.strokeStyle = colA(m.ink, (m.paper ? 0.15 : 0.1) * t.da * t.em);
+    ctx.beginPath(); ctx.moveTo(t.x1, t.y1); ctx.lineTo(t.x2, t.y2); ctx.stroke();
     ctx.setLineDash([]); ctx.lineWidth = 1;
   }
 
@@ -3026,41 +2994,14 @@ function drawCloud() {
     }
   }
 
-  // labels follow their dots; far ones fade out entirely. During
-  // centralization, direct neighbors read at full strength and
-  // unconnected labels leave the stage (culled, not ghost-clickable).
-  // Declutter: place labels in priority order (selected/hover/neighbors, then
-  // hubs) and hide any non-essential label that would overlap one already placed.
-  const boxes = [];
-  const prio = (id, el) =>
-    (id === cloud.centerId || id === cloud.hover || id === cloud.focus ? 1e6 : 0) +
-    (cloud.focusN1?.has(id) || el.classList.contains("pending") ? 1e5 : 0) +
-    (cloud.degree.get(id) || 0) * 10 + (proj.get(id)?.a ?? 0);
-  const ordered = [...cloud.labels].sort((A, B) => prio(B[0], B[1]) - prio(A[0], A[1]));
-  for (const [id, el] of ordered) {
-    const p = proj.get(id);
-    const em = emphOf(id);
-    const neighbor = cloud.focusN1?.has(id);
-    const important = id === cloud.centerId || id === cloud.hover || id === cloud.focus ||
-      neighbor || el.dataset.hub || el.classList.contains("pending") || document.activeElement === el;
-    const shelved = em <= 0.12 && !neighbor && !el.classList.contains("pending") &&
-      id !== cloud.focus && id !== cloud.hover && document.activeElement !== el;
-    if (!p || shelved || (p.a < 0.42 && !important)) { el.classList.add("cull"); continue; }
+  // Labels: the plan decided who is visible and where (priority order, overlap
+  // culling, receded notes shelved); this only writes it to the elements.
+  for (const [id, el] of cloud.labels) {
+    const l = plan.labels.get(id);
+    if (!l || !l.visible) { el.classList.add("cull"); continue; }
     el.classList.remove("cull");
-    const sc = Math.max(0.75, Math.min(1.15, p.s));
-    const lw = (el.textContent.length * 6.4 + 10) * sc, lh = 16 * sc;
-    const lx = p.x - lw / 2, ly = p.y - p.r - 4 - lh;
-    const forced = id === cloud.centerId || id === cloud.hover || id === cloud.focus || neighbor || el.classList.contains("pending");
-    if (!forced && boxes.some((b) => lx < b.x + b.w && lx + lw > b.x && ly < b.y + b.h && ly + lh > b.y)) {
-      el.classList.add("cull");
-      continue;
-    }
-    boxes.push({ x: lx, y: ly, w: lw, h: lh });
-    el.style.transform = `translate(${p.x}px, ${p.y - p.r - 4}px) translate(-50%,-100%) scale(${sc})`;
-    const base = important ? Math.max(0.75, p.a) : p.a;
-    const emMul = (neighbor || id === cloud.focus || id === cloud.hover) ? 1
-      : el.classList.contains("pending") ? Math.max(em, 0.35) : em;
-    el.style.opacity = (base * emMul).toFixed(2);
+    el.style.transform = `translate(${l.x}px, ${l.y}px) translate(-50%,-100%) scale(${l.scale})`;
+    el.style.opacity = l.opacity.toFixed(2);
   }
 
   positionCard();
@@ -3182,36 +3123,24 @@ $("cloudLabels").addEventListener("keydown", (e) => {
 /** Focus emphasis (reference behavior): the selected note and its direct
  *  links stay full strength, second-degree neighbors dim, everything else
  *  recedes to near-nothing. Sets are rebuilt on focus and on data refresh. */
-function computeFocusEmphasis() {
-  // Selection wins; hovering previews the same centralization when
-  // nothing is selected.
-  const src = cloud.focus ?? cloud.hover;
-  if (!src) { cloud.focusN1 = null; cloud.focusN2 = null; return; }
-  const n1 = new Set([src]);
-  for (const e of cloud.edges) {
-    if (e.a === src) n1.add(e.b);
-    if (e.b === src) n1.add(e.a);
+// The pure cloud context (neighbourhoods, emphasis, centre, label subset) is
+// rebuilt only when its inputs change: graph, selection, focus or hover.
+function cloudCtx() {
+  const c = cloud.ctx;
+  if (!c || c.nodes !== cloud.nodes || c.edges !== cloud.edges || c.degree !== cloud.degree ||
+      c.selected !== state.selected || c.focus !== cloud.focus || c.hover !== cloud.hover) {
+    cloud.ctx = buildCloudContext({
+      nodes: cloud.nodes, edges: cloud.edges, degree: cloud.degree,
+      selected: state.selected, focus: cloud.focus, hover: cloud.hover,
+      activeFilter: () => (anyFilterActive() ? (note) => noteMatchesFilter(note) : null),
+      maxLabels: MAX_LABELS,
+    });
+    cloud.centerId = cloud.ctx.center;
   }
-  const n2 = new Set();
-  for (const e of cloud.edges) {
-    if (n1.has(e.a) && !n1.has(e.b)) n2.add(e.b);
-    if (n1.has(e.b) && !n1.has(e.a)) n2.add(e.a);
-  }
-  cloud.focusN1 = n1;
-  cloud.focusN2 = n2;
+  return cloud.ctx;
 }
-function emphOf(id) {
-  let e = 1;
-  if (cloud.focusN1) e = cloud.focusN1.has(id) ? 1 : cloud.focusN2.has(id) ? 0.45 : 0.12;
-  // The unified filter (folder/tag/group) composes with focus, but a
-  // selection's direct neighborhood always shows — cross-filter links
-  // matter most. Pending (unapproved) nodes are never dimmed by it.
-  if (anyFilterActive() && !id.startsWith("pending:") && !cloud.focusN1?.has(id)) {
-    const node = cloud.byId.get(id);
-    if (!node || !node.note || !noteMatchesFilter(node.note)) e = Math.min(e, 0.12);
-  }
-  return e;
-}
+function computeFocusEmphasis() { cloud.ctx = null; cloudCtx(); }
+function emphOf(id) { return cloudCtx().emphasis(id); }
 
 function focusCloudNode(id) {
   const n = cloud.nodes.find((x) => x.id === id);
@@ -3219,7 +3148,6 @@ function focusCloudNode(id) {
   if (n.pending) { openApprovalsUI(); return; }
   state.selected = id;
   cloud.focus = id;
-  cloud.centerId = id;
   computeFocusEmphasis();
   syncLabels(); // materialize neighbor labels (big vaults label a subset)
   renderExplorer();
@@ -5301,6 +5229,14 @@ function onEdited(r) {
 setMode(localStorage.getItem("vm-mode") ?? "zen");
 loadPositions(); // Issue #18 / #26: restore persisted cloud positions before first layout
 initApp({ render: renderAll, renderNote, onEdited, groupChip: noteGroupEditor });
+
+// Test seam: with ?cloud-debug the cloud's internals are reachable so a test
+// can freeze the camera, call drawCloud() and read exact numbers back. Inert
+// otherwise.
+if (new URLSearchParams(location.search).has("cloud-debug")) {
+  window.__cloudDebug = { cloud, state, drawCloud, focusCloudNode, computeFocusEmphasis, syncLabels,
+    setCloudSpread, cloudSpread, toggleCloudThreads, cloudThreadsAll, setFolderFilter, clearFilter };
+}
 </script>
 
 </body>
