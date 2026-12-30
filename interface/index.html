@@ -1955,7 +1955,7 @@
 <script defer src="lib/mermaid/mermaid.min.js"></script>
 <script type="module">
 import {
-  $, escHtml, act, state, api, showHidden,
+  $, escHtml, act, state, api, API, showHidden,
   canLinkGroups, groupOfNote, isUnderHiddenFolder, allHiddenFolders, localHiddenFolders, setLocalHiddenFolders,
   applyHiddenFilter, refresh,
   renderApprovals, mdToHtml, resolveWikilinkUI, followWikilink, noteTagsEditor, openNote,
@@ -1964,6 +1964,7 @@ import {
 import { buildCloudContext, planFrame, degreeMap, isHub } from "./cloudModel.js";
 import { createGroupsSection } from "./groupsView.js";
 import { createRootsSection, createHiddenFoldersSection, createRevealSection } from "./vaultView.js";
+import { createProviderSection, createWatcherSection, createEngineSection, createMaintenanceSection } from "./engineView.js";
 
 // The shared shell (app.js) owns the API bridge, state, reader/chat/
 // approvals/tag-editor, hidden-group + hidden-folder visibility, and the
@@ -4082,88 +4083,10 @@ async function renderSettings() {
     return;
   }
 
-  // --- AI provider (persisted per-vault in .mindlink/settings.json)
-  const provGroup = document.createElement("div");
-  provGroup.className = "settings-group";
-  provGroup.innerHTML = `
-    <div class="sg-label">ai provider</div>
-    <select id="setProvider" aria-label="AI provider">
-      ${["claude", "ollama", "mock"].map((p) =>
-        `<option value="${p}" ${settings.provider === p ? "selected" : ""}>${p}</option>`).join("")}
-    </select>
-    <div id="provFields"></div>
-    <button id="saveProvider">Save provider settings</button>
-    <div class="sg-note" id="provNote"></div>`;
-  const provFields = provGroup.querySelector("#provFields");
-  const provNote = provGroup.querySelector("#provNote");
-  const renderProvFields = () => {
-    const p = provGroup.querySelector("#setProvider").value;
-    if (p === "ollama") {
-      provFields.innerHTML = `
-        <input type="text" id="setOllamaHost" placeholder="ollama host" aria-label="Ollama host" value="${escHtml(settings.ollamaHost)}">
-        <input type="text" id="setOllamaModel" placeholder="ollama model" aria-label="Ollama model" value="${escHtml(settings.ollamaModel)}">`;
-      provNote.textContent = "needs a running Ollama with the model pulled";
-    } else if (p === "claude") {
-      provFields.innerHTML = `<input type="text" id="setClaudeModel" placeholder="claude model" aria-label="Claude model" value="${escHtml(settings.claudeModel)}">`;
-      provNote.textContent = "API key is read from ANTHROPIC_API_KEY in .env — never stored here";
-    } else {
-      provFields.innerHTML = "";
-      provNote.textContent = "mock is a deterministic offline stub for testing";
-    }
-  };
-  provGroup.querySelector("#setProvider").addEventListener("change", renderProvFields);
-  renderProvFields();
-  provGroup.querySelector("#saveProvider").addEventListener("click", async () => {
-    const btn = provGroup.querySelector("#saveProvider");
-    const patch = { provider: provGroup.querySelector("#setProvider").value };
-    const oh = provGroup.querySelector("#setOllamaHost");
-    const om = provGroup.querySelector("#setOllamaModel");
-    const cm = provGroup.querySelector("#setClaudeModel");
-    if (oh) patch.ollamaHost = oh.value;
-    if (om) patch.ollamaModel = om.value;
-    if (cm) patch.claudeModel = cm.value;
-    btn.textContent = "saving…";
-    try {
-      settings = { ...settings, ...(await api("/api/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      })) };
-      btn.textContent = "saved ✓";
-      addMsg("assistant", `AI provider set to ${settings.provider} (saved in the vault's .mindlink/settings.json, applies to the next AI request).`);
-      setTimeout(() => { btn.textContent = "Save provider settings"; }, 1500);
-      refresh();
-    } catch (err) {
-      btn.textContent = "Save provider settings";
-      addMsg("assistant", "Couldn't save settings: " + err.message, true);
-    }
-  });
-  body.appendChild(provGroup);
-
-  // --- Filesystem watcher (issue #36): auto-sync on external changes
-  const watcherGroup = document.createElement("div");
-  watcherGroup.className = "settings-group";
-  watcherGroup.innerHTML = `
-    <div class="sg-label">filesystem watcher</div>
-    <label class="toggle-row"><input type="checkbox" id="setWatcher" ${settings.watcher ? "checked" : ""}>
-      <span>auto-sync on external file changes (requires <code>mindlink serve</code>)</span></label>
-    <div class="sg-note">Watches the vault with chokidar. When enabled, edits in external tools (Obsidian, vim) sync to the graph within ~500ms.</div>`;
-  watcherGroup.querySelector("#setWatcher").addEventListener("change", async (e) => {
-    const enabled = e.target.checked;
-    try {
-      const result = await api("/api/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ watcher: enabled }),
-      });
-      settings = { ...settings, watcher: result.watcher };
-      addMsg("assistant", `Filesystem watcher ${enabled ? "enabled" : "disabled"}.`);
-    } catch (err) {
-      e.target.checked = !enabled;
-      addMsg("assistant", "Couldn't toggle watcher: " + err.message, true);
-    }
-  });
-  body.appendChild(watcherGroup);
+  // --- AI provider, filesystem watcher. Rules: engineModel.js. DOM: engineView.js.
+  const engineDeps = { api, addMsg, escHtml, refresh, openResetModal, confirm: (m) => confirm(m), address: API || location.origin };
+  body.appendChild(createProviderSection(engineDeps, settings));
+  body.appendChild(createWatcherSection(engineDeps, settings));
 
   // --- link groups: groups.md stays the source of truth, but it's edited
   // here as a FORM (groups + traits, folder defaults, link rules) that the
@@ -4197,85 +4120,9 @@ async function renderSettings() {
   body.appendChild(createHiddenFoldersSection(vaultDeps, settings));
   body.appendChild(createRevealSection(vaultDeps, settings));
 
-  // --- engine info + maintenance
-  const infoGroup = document.createElement("div");
-  infoGroup.className = "settings-group";
-  infoGroup.innerHTML = `
-    <div class="sg-label">engine</div>
-    <div class="kv"><b>address</b>${escHtml(API || location.origin)}</div>
-    <div class="kv"><b>index</b>${g.notes} notes · ${g.links} links</div>
-    <div class="kv"><b>classic interface</b><a href="classic.html" style="color:var(--accent);">classic.html</a> — the previous graph-first UI, kept as a fallback</div>`;
-  const btnRow = document.createElement("div");
-  btnRow.style.cssText = "display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;";
-  const mkBtn = (label, fn) => {
-    const b = document.createElement("button");
-    b.textContent = label;
-    b.addEventListener("click", () => fn(b));
-    btnRow.appendChild(b);
-    return b;
-  };
-  mkBtn("Sync now", async (b) => {
-    b.textContent = "syncing…";
-    try {
-      const r = await api("/api/sync", { method: "POST" });
-      b.textContent = `synced: ${r.notes} notes, ${r.links} links`;
-      await refresh();
-    } catch (err) { b.textContent = "sync failed: " + err.message; }
-  });
-  mkBtn("Generate folder indexes", async (b) => {
-    b.textContent = "indexing…";
-    b.disabled = true;
-    try {
-      const r = await api("/api/index-folders", { method: "POST" });
-      addMsg("assistant",
-        `Folder indexing: ${r.queued.length} new index(es) queued for approval, ` +
-        `${r.updated.length} refreshed in place, ${r.skipped.length} hand-written one(s) left alone` +
-        (r.errors.length ? `, ${r.errors.length} error(s)` : "") +
-        `. New indexes are new files — approve them from the Approvals tab (batch approve works).`);
-      await refresh();
-    } catch (err) {
-      addMsg("assistant", "Folder indexing failed: " + err.message, true);
-    } finally {
-      b.textContent = "Generate folder indexes";
-      b.disabled = false;
-    }
-  });
-  mkBtn("Recompute embeddings", async (b) => {
-    b.textContent = "embedding…";
-    b.disabled = true;
-    try {
-      const r = await api("/api/embed", { method: "POST" });
-      addMsg("assistant", r.unavailable
-        ? "Embeddings unavailable on this build — the linker falls back to tag/keyword scoring."
-        : `Embeddings up to date: ${r.updated} of ${r.total} note(s) (re)computed.`);
-    } catch (err) {
-      addMsg("assistant", "Embedding failed: " + err.message, true);
-    } finally {
-      b.textContent = "Recompute embeddings";
-      b.disabled = false;
-    }
-  });
-  infoGroup.appendChild(btnRow);
-  // --- maintenance: reset / delete generated + your notes
-  const maintGroup = document.createElement("div");
-  maintGroup.className = "settings-group";
-  maintGroup.innerHTML = `
-    <div class="sg-label">maintenance</div>
-    <div class="sg-note">Remove files the engine generated (indexes, linkmap, cache) or delete your own notes. Opens a picker — nothing is deleted without confirmation.</div>
-    <button id="openResetBtn" class="danger">reset / delete files…</button>
-    <div class="sg-note sg-note-danger">Erase the ENTIRE vault: every note and generated file, leaving the app configured and empty. Cannot be undone.</div>
-    <button id="wipeAllBtn" class="danger">reset entire vault…</button>`;
-  maintGroup.querySelector("#openResetBtn").addEventListener("click", openResetModal);
-  maintGroup.querySelector("#wipeAllBtn").addEventListener("click", async () => {
-    if (!confirm("Delete ALL notes and generated files? This cannot be undone and will leave the vault empty.")) return;
-    try {
-      const r = await api("/api/wipe-all", { method: "POST" });
-      addMsg("assistant", `Reset complete — removed ${r.removed.length} file(s). The vault is now empty but the app is still configured.`);
-      await refresh();
-    } catch (e) { addMsg("assistant", "Reset failed: " + e.message, true); }
-  });
-  body.appendChild(maintGroup);
-  body.appendChild(infoGroup);
+  // --- maintenance, then engine info + actions (order matches the page)
+  body.appendChild(createMaintenanceSection(engineDeps));
+  body.appendChild(createEngineSection(engineDeps, g));
 }
 act($("rootChip"), () => switchStage("settings"));
 
