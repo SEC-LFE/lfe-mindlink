@@ -11,7 +11,7 @@
   "scripts": {
     "start": "bash start.sh",
     "engine:dev": "npm --workspace engine run dev",
-    "test": "npm --workspace engine run test && node --test interface/cloudModel.test.js interface/groupsModel.test.js",
+    "test": "npm --workspace engine run test && node --test interface/cloudModel.test.js interface/groupsModel.test.js interface/vaultModel.test.js",
     "cli": "npm --workspace engine run cli",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"
