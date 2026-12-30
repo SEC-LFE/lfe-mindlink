@@ -2,7 +2,8 @@
 // folders": builds the DOM and wires events. The rules live in vaultModel.js.
 //
 // deps (all injected by index.html):
-//   api, state, addMsg, escHtml, $, refresh, rerender (re-renders settings),
+//   api, state, addMsg, escHtml, $, refresh, rerender (re-renders all of settings),
+//   reloadHidden (redraws just the hidden-folders card + engine counts),
 //   renderExplorer, renderGraph, hideFolder, applyHiddenFilter,
 //   localHiddenFolders, setLocalHiddenFolders, clearPersistedPositions,
 //   storage (localStorage-like: getItem/setItem)
@@ -123,7 +124,7 @@ export function createRootsSection(deps, settings, home) {
  */
 export function createHiddenFoldersSection(deps, settings) {
   const {
-    api, state, addMsg, escHtml, rerender, renderExplorer, renderGraph, hideFolder,
+    api, state, addMsg, escHtml, reloadHidden, renderExplorer, renderGraph, hideFolder,
     applyHiddenFilter, localHiddenFolders, setLocalHiddenFolders,
   } = deps;
   const hiddenGroup = document.createElement("div");
@@ -155,8 +156,8 @@ export function createHiddenFoldersSection(deps, settings) {
     : `<option value="">no foldable folders</option>`;
   hfSelect.disabled = !candidates.length;
 
-  // after any change to what's hidden: re-filter, redraw the views, re-render settings
-  const redraw = () => { applyHiddenFilter(); renderExplorer(); renderGraph(); rerender(); };
+  // after any change to what's hidden: re-filter, redraw the views, redraw just this card
+  const redraw = () => { applyHiddenFilter(); renderExplorer(); renderGraph(); reloadHidden(); };
 
   hiddenGroup.querySelector("#hfAddVault").addEventListener("click", () => hfSelect.value && hideFolder(hfSelect.value));
   hiddenGroup.querySelector("#hfAddLocal").addEventListener("click", () => {
