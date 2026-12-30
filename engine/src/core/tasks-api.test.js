@@ -60,4 +60,19 @@ test("toggling a task pushes a note-changed event over SSE (Tasks panel live upd
   ac.abort();
   assert.ok(evt, "note-changed SSE event received");
 });
+
+test("toggle goes through the NoteMutation envelope: snapshots a version and re-indexes (ADR 001)", async () => {
+  fs.writeFileSync(path.join(root, "P/b.md"), "# B\n\n- [ ] undo me\n");
+  await fetch(base + "/api/tasks"); // let the index pick the note up
+  const before = (await (await fetch(base + "/api/note/versions?path=P/b.md")).json()).versions.length;
+  const r = await post("/api/tasks/toggle", { path: "P/b.md", line: 3 });
+  assert.equal(r.status, 200);
+  const { versions } = await (await fetch(base + "/api/note/versions?path=P/b.md")).json();
+  assert.equal(versions.length, before + 1, "a version snapshot was taken");
+  const v = await (await fetch(base + `/api/note/versions/${versions[0].id}`)).json();
+  assert.match(JSON.stringify(v), /- \[ \] undo me/, "snapshot holds the pre-toggle content");
+  const { tasks } = await (await fetch(base + "/api/tasks?all=1")).json();
+  assert.equal(tasks.find((t) => t.text === "undo me").checked, true, "task list reflects the toggle");
+});
+
 test.after(() => server.close());

@@ -104,7 +104,7 @@ engine.setNoteStatus("Archive/old.md", "archived");
 
   assert.throws(() => engine.toggleTask("Projects/quiet.md", 1), /not a task/);
   assert.throws(() => engine.toggleTask("Projects/todo.md", 999), /out of range/);
-  assert.throws(() => engine.toggleTask("nope.md", 1), /ENOENT/);
+  assert.throws(() => engine.toggleTask("nope.md", 1), /No such note in vault|ENOENT/);
   ok("toggleTask rejects non-task lines, out-of-range lines, missing files");
 }
 
